@@ -1,7 +1,7 @@
 // Solar Router Manager — sidebar panel and Lovelace card for F1ATB solar routers.
 // One vanilla script, no dependency: it only renders the snapshot pushed by the integration
 // (websocket `solar_router_manager/subscribe`).
-const SRM_VERSION = '0.1.0';
+const SRM_VERSION = '0.1.1';
 
 // Material Design Icons paths (Apache-2.0), inlined so the file has no dependency.
 const SRM_ICONS = {
@@ -81,7 +81,7 @@ const SRM_I18N = {
     sec_router: 'Router', sec_measure: 'Measurement', sec_network: 'Network', sec_clock: 'Clock', sec_mqtt: 'MQTT',
     sec_hardware: 'Hardware', sec_temps: 'Temperature sensors',
     name: 'Name', firmware: 'Firmware', hostname: 'Host name', expert: 'Parameters', expert_on: 'Expert', expert_off: 'Standard',
-    source: 'Source', external_ip: 'External ESP', probe_fixed: 'Fixed probe', probe_mobile: 'Mobile probe', reactivity: 'Reactivity',
+    source: 'Source', external_ip: 'External ESP', house_probe: 'Home input data', second_name: 'Second probe data', inactive_actions: 'Inactive: {names}', reactivity: 'Reactivity',
     tempo: 'RTE Tempo colour', mode: 'Mode', ssid: 'Wi-Fi network', addressing: 'Addressing', dhcp: 'DHCP', fixed_ip: 'Fixed IP',
     gateway: 'Gateway', mask: 'Mask', dns: 'DNS', wifi_sleep: 'Wi-Fi sleep', partners: 'Partner routers',
     net_internet: 'Internet', net_local: 'Local network only', net_access_point: 'Isolated access point',
@@ -115,7 +115,7 @@ const SRM_I18N = {
     sec_router: 'Routeur', sec_measure: 'Mesure', sec_network: 'Réseau', sec_clock: 'Horloge', sec_mqtt: 'MQTT',
     sec_hardware: 'Matériel', sec_temps: 'Sondes de température',
     name: 'Nom', firmware: 'Firmware', hostname: 'Nom d’hôte', expert: 'Paramétrage', expert_on: 'Expert', expert_off: 'Standard',
-    source: 'Source', external_ip: 'ESP externe', probe_fixed: 'Sonde fixe', probe_mobile: 'Sonde mobile', reactivity: 'Réactivité',
+    source: 'Source', external_ip: 'ESP externe', house_probe: 'Données entrée maison', second_name: 'Données seconde sonde', inactive_actions: 'Inactives : {names}', reactivity: 'Réactivité',
     tempo: 'Couleur Tempo RTE', mode: 'Mode', ssid: 'Réseau Wi-Fi', addressing: 'Adressage', dhcp: 'DHCP', fixed_ip: 'IP fixe',
     gateway: 'Passerelle', mask: 'Masque', dns: 'DNS', wifi_sleep: 'Veille Wi-Fi', partners: 'Routeurs partenaires',
     net_internet: 'Internet', net_local: 'Réseau local uniquement', net_access_point: 'Point isolé',
@@ -347,12 +347,13 @@ function srmLive(hass, snap) {
   const exporting = p != null && p < 0;
   const col = exporting ? SRM_TEAL : SRM_BLUE;
   let o = `<div class="hero" style="${srmTint(col)}">${srmIcon('transmission-tower', 28)}
-    <div><div class="k">${srmEsc(t(exporting ? 'exporting' : 'importing'))}</div><div class="v">${srmPower(hass, p == null ? null : Math.abs(p))}</div></div>
+    <div><div class="k">${srmEsc([snap.config?.measure?.house_name, t(exporting ? 'exporting' : 'importing')].filter(Boolean).join(' · '))}</div><div class="v">${srmPower(hass, p == null ? null : Math.abs(p))}</div></div>
     <div class="right"><div class="k">${srmEsc(t('import_today'))} · ${srmEnergy(hass, home.energy_import_today)}</div>
     <div class="k">${srmEsc(t('export_today'))} · ${srmEnergy(hass, home.energy_export_today)}</div></div></div>`;
   const tiles = [];
   const sec = snap.live?.second;
-  if (sec) tiles.push([snap.config?.measure?.probe_mobile || t('second_probe'), srmPower(hass, sec.power), `${t('import_today')} ${srmEnergy(hass, sec.energy_import_today)}`, 'flash-outline']);
+  // Second probe (UxIx2, Shelly with two clamps): named in the router by "nomSondeFixe".
+  if (sec) tiles.push([snap.config?.measure?.second_name || t('second_probe'), srmPower(hass, sec.power), `${t('import_today')} ${srmEnergy(hass, sec.energy_import_today)} · ${t('export_today')} ${srmEnergy(hass, sec.energy_export_today)}`, 'flash-outline']);
   for (const s of snap.config?.temperatures || []) {
     const v = snap.live?.temperatures?.[s.channel];
     tiles.push([s.name, v == null ? '—' : `${srmFmt(hass, v, 1)} °C`, srmT(hass, `temp_${s.source}`), 'thermometer']);
@@ -378,8 +379,8 @@ function srmSettings(hass, cfg) {
     [t('hostname'), r.hostname], [t('expert'), t(r.expert_mode ? 'expert_on' : 'expert_off')],
   ])));
   out.push(box('gauge', t('sec_measure'), srmDl([
-    [t('source'), m.source_label], [t('external_ip'), m.external_ip], [t('probe_fixed'), m.probe_fixed],
-    [t('probe_mobile'), m.probe_mobile], [t('topic'), m.mqtt_topic], ['Enphase', m.enphase_serial],
+    [t('source'), m.source_label], [t('external_ip'), m.external_ip], [t('house_probe'), m.house_name],
+    [t('second_name'), m.second_name], [t('topic'), m.mqtt_topic], ['Enphase', m.enphase_serial],
     [t('reactivity'), m.reactivity], [t('tempo'), yn(m.tempo_rte)],
   ])));
   out.push(box('sync', t('sec_network'), srmDl([
@@ -518,8 +519,12 @@ class SolarRouterManagerPanel extends SrmBase {
   }
   _actionsTab(s) {
     const acts = s.config.actions || [];
+    const active = acts.filter((a) => a.active);
+    // Inactive actions in one line; the triac action is left out when no triac is wired.
+    const idle = acts.filter((a) => !a.active && a.present !== false).map((a) => a.title);
+    const idleLine = idle.length ? `<div class="muted" style="margin-top:10px">${srmEsc(this._t('inactive_actions', { names: idle.join(', ') }))}</div>` : '';
     return `<div class="box"><h3>${srmIcon('calendar-month', 18)}${srmEsc(this._t('schedule'))}<span class="aside">${srmLegend(this._hass)}</span></h3>
-      ${acts.map((a) => srmAction(this._hass, s, a, true)).join('')}</div>`;
+      ${active.map((a) => srmAction(this._hass, s, a, true)).join('') || '<div class="muted">—</div>'}${idleLine}</div>`;
   }
 }
 

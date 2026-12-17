@@ -117,11 +117,11 @@ def _int(value: Any, default: int = 0) -> int:
 
 
 def ip_to_str(value: Any) -> str | None:
-    """IPs are stored as little-endian ``unsigned long`` (``IP2String`` of the firmware)."""
+    """IPs are stored as an ``unsigned long``, first byte in the high bits (``IP2String``/``String2IP``)."""
     n = _int(value)
     if n <= 0:
         return None
-    return ".".join(str((n >> (8 * i)) & 0xFF) for i in range(4))
+    return ".".join(str((n >> shift) & 0xFF) for shift in (24, 16, 8, 0))
 
 
 def hdeci_to_hhmm(value: Any) -> str:
@@ -385,6 +385,8 @@ def _action(a: dict[str, Any], index: int, expert: bool) -> dict[str, Any]:
         "active": code > 0,
         "mode": mode,
         "kind": "triac" if is_triac else "relay",
+        # The triac action only exists with a triac wired (pTriac); the router's own pages hide it otherwise.
+        "present": True,
         "output": None,
         "repeat_s": _int(a.get("Repet")),
         "delay_s": _int(a.get("Tempo")),
@@ -427,11 +429,14 @@ def normalize_config(raw: dict[str, Any]) -> dict[str, Any]:
             "source": src,
             "offset": _num(raw.get(f"offsetTemp{c}"), 0),
             "mqtt_topic": (raw.get(f"TopicT{c}") or None) if src == "mqtt" else None,
-            "external_ip": ip_to_str(raw.get(f"refTempIP{c}")) if src == "external" else None,
+            # refTempIP is the index of a partner router in RMS_IP1..7, not an address.
+            "external_ip": ip_to_str(raw.get(f"RMS_IP{_int(raw.get(f'refTempIP{c}'))}")) if src == "external" else None,
         })
     mqtt_on = _int(raw.get("MQTTRepet")) > 0
     dhcp = bool(_int(raw.get("dhcpOn")))
     actions = [_action(a, i, expert) for i, a in enumerate(raw.get("Actions") or [])]
+    if actions and not _int(raw.get("pTriac")):
+        actions[0]["present"] = False
     return {
         "router": {
             "type": "F1ATB",
@@ -446,8 +451,10 @@ def normalize_config(raw: dict[str, Any]) -> dict[str, Any]:
             "source": source,
             "source_label": SOURCES.get(source, source),
             "external_ip": ip_to_str(raw.get("RMSextIP")) if source == "Ext" else None,
-            "probe_fixed": raw.get("nomSondeFixe") or None,
-            "probe_mobile": raw.get("nomSondeMobile") or None,
+            # Names given in the router (Paramètres): "nomSondeMobile" is the home's input,
+            # "nomSondeFixe" the second probe (UxIx2, Shelly with two clamps).
+            "house_name": raw.get("nomSondeMobile") or None,
+            "second_name": raw.get("nomSondeFixe") or None,
             "reactivity": _int(raw.get("ReacCACSI"), 1),
             "mqtt_topic": (raw.get("TopicP") or None) if source == "Pmqtt" else None,
             "enphase_serial": (raw.get("EnphaseSerial") or None) if source == "Enphase" else None,

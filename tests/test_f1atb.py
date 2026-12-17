@@ -69,9 +69,10 @@ def test_hdeci(hdeci, hhmm):
     assert f1atb.hdeci_to_hhmm(hdeci) == hhmm
 
 
-def test_ip_little_endian():
-    # 192.168.1.50 stored as 50<<24 | 1<<16 | 168<<8 | 192
-    assert f1atb.ip_to_str((50 << 24) | (1 << 16) | (168 << 8) | 192) == "192.168.1.50"
+def test_ip_byte_order():
+    # String2IP("192.168.1.37") = ((192*256 + 168)*256 + 1)*256 + 37; IP2String reads it back high byte first.
+    assert f1atb.ip_to_str(((192 * 256 + 168) * 256 + 1) * 256 + 37) == "192.168.1.37"
+    assert f1atb.ip_to_str(3232235813) == "192.168.1.37"
     assert f1atb.ip_to_str(0) is None
 
 
@@ -100,7 +101,10 @@ def test_normalize_router_and_network():
     assert n["network"]["ip"] == "192.168.1.50"
     assert n["network"]["partners"] == ["192.168.1.60"]
     assert n["mqtt"]["enabled"] is True and n["mqtt"]["broker"] == "192.168.1.10"
-    assert [t["name"] for t in n["temperatures"]] == ["Ballon", "Garage"]
+    assert [t["name"] for t in n["temperatures"]] == ["Ballon", "Garage", "Cave"]
+    assert n["temperatures"][2]["external_ip"] == "192.168.1.60"  # partner router n°1
+    # nomSondeMobile names the home's input, nomSondeFixe the second probe.
+    assert n["measure"]["house_name"] == "Maison" and n["measure"]["second_name"] == "Triac"
 
 
 def test_normalize_actions():
@@ -122,10 +126,20 @@ def test_normalize_actions():
     assert route["conditions"]["action"] == {"action": 0, "hours_min": "02:00"}
     assert remote["kind"] == "remote" and remote["output"]["host"] == "192.168.1.70"
     assert unused["active"] is False
+    assert triac["present"] is True
     # Periods cover the whole day.
     for a in acts:
         if a["periods"]:
             assert a["periods"][0]["start"] == "00:00" and a["periods"][-1]["end"] == "24:00"
+
+
+def test_triac_absent_without_wiring():
+    raw = _config()
+    raw["pTriac"] = 0
+    raw["Actions"][0]["Actif"] = 0
+    raw["Actions"][0]["Titre"] = "Titre Triac"
+    triac = f1atb.normalize_config(raw)["actions"][0]
+    assert triac["present"] is False and triac["active"] is False
 
 
 def test_mqtt_topics():
