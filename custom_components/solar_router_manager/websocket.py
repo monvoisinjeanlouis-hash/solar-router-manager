@@ -63,6 +63,8 @@ def _payload(hass: HomeAssistant, coordinator: SolarRouterCoordinator) -> dict[s
             "backup_at": (coordinator.backup or {}).get("saved_at"),
             "order_transport": {a["index"]: coordinator.order_transport(a["index"]) for a in actions},
         },
+        "rules": coordinator.rules.summary() if coordinator.rules else [],
+        "rules_error": coordinator.rules.last_error if coordinator.rules else None,
         **data,
     }
 

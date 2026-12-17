@@ -45,6 +45,77 @@
       "mqtt_disabled": "Le MQTT n'est pas activé dans le routeur (période d'envoi MQTT à 0)."
     }
   },
+  "config_subentries": {
+    "rule": {
+      "entry_type": "Règle",
+      "initiate_flow": {
+        "user": "Ajouter une règle",
+        "reconfigure": "Modifier la règle"
+      },
+      "step": {
+        "user": {
+          "title": "Règle",
+          "description": "Tant que les conditions sont remplies, l'intégration change le mode de l'action et/ou les seuils d'une de ses périodes, puis remet les réglages de l'action quand la règle se termine.",
+          "data": {
+            "name": "Nom",
+            "action": "Action",
+            "conditions": "Conditions",
+            "end_conditions": "Conditions de fin",
+            "action_mode": "Mode pendant la règle",
+            "period": "Période",
+            "threshold_w": "Seuil (ou On en dessous de, relais On/Off)",
+            "max_opening": "Ouverture maximale",
+            "off_above_w": "Off au-dessus de (relais On/Off)",
+            "restore": "Remettre les réglages à la fin de la règle"
+          },
+          "data_description": {
+            "conditions": "La règle commence quand elles sont toutes remplies.",
+            "end_conditions": "Facultatif. La règle se termine quand elles sont toutes remplies (par exemple un niveau de batterie plus bas, pour une hystérésis). Sans elles, elle se termine dès que les conditions ne sont plus remplies.",
+            "action_mode": "Laisser vide pour garder le mode.",
+            "period": "Numéro de la période dans la journée, à partir de 1, dont les seuils changent.",
+            "restore": "Décoché : le changement est gardé à la fin de la règle."
+          }
+        },
+        "reconfigure": {
+          "title": "Règle",
+          "description": "Tant que les conditions sont remplies, l'intégration change le mode de l'action et/ou les seuils d'une de ses périodes, puis remet les réglages de l'action quand la règle se termine.",
+          "data": {
+            "name": "Nom",
+            "action": "Action",
+            "conditions": "Conditions",
+            "end_conditions": "Conditions de fin",
+            "action_mode": "Mode pendant la règle",
+            "period": "Période",
+            "threshold_w": "Seuil (ou On en dessous de, relais On/Off)",
+            "max_opening": "Ouverture maximale",
+            "off_above_w": "Off au-dessus de (relais On/Off)",
+            "restore": "Remettre les réglages à la fin de la règle"
+          },
+          "data_description": {
+            "conditions": "La règle commence quand elles sont toutes remplies.",
+            "end_conditions": "Facultatif. La règle se termine quand elles sont toutes remplies (par exemple un niveau de batterie plus bas, pour une hystérésis). Sans elles, elle se termine dès que les conditions ne sont plus remplies.",
+            "action_mode": "Laisser vide pour garder le mode.",
+            "period": "Numéro de la période dans la journée, à partir de 1, dont les seuils changent.",
+            "restore": "Décoché : le changement est gardé à la fin de la règle."
+          }
+        }
+      },
+      "error": {
+        "action_unknown": "Cette action n'existe pas sur le routeur.",
+        "invalid_conditions": "Ces conditions ne sont pas valides.",
+        "nothing_to_change": "Choisissez un mode, ou une période et ses seuils.",
+        "no_threshold": "Indiquez au moins un seuil pour cette période.",
+        "period_missing": "Choisissez la période dont les seuils changent.",
+        "mode_invalid": "Ce mode n'existe pas pour cette action (découpe : triac seulement ; On/Off et PWM : relais seulement).",
+        "period_unknown": "Cette action n'a pas cette période.",
+        "value_range": "Une valeur est hors limites."
+      },
+      "abort": {
+        "router_not_loaded": "Le routeur n'est pas chargé : réessayez quand il répond.",
+        "reconfigure_successful": "La règle a été modifiée."
+      }
+    }
+  },
   "entity": {
     "sensor": {
       "grid_power": {

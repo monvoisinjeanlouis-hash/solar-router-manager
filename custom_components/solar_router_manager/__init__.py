@@ -29,6 +29,7 @@ from .const import (
 )
 from .coordinator import SolarRouterConfigEntry, SolarRouterCoordinator
 from .routers.f1atb import F1atbClient
+from .rules import RuleManager
 from .services import async_register_services
 from .websocket import SIGNAL_READY, async_register_websocket
 
@@ -62,6 +63,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: SolarRouterConfigEntry) 
     coordinator.sensors_loaded = entry.options.get(CONF_CREATE_SENSORS, mode == MODE_HTTP)
     if coordinator.sensors_loaded:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    # Rules (subentries): a change of rule reloads the entry through the update listener.
+    coordinator.rules = RuleManager(hass, coordinator)
+    entry.async_on_unload(coordinator.rules.async_stop)
+    await coordinator.rules.async_start()
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     await _async_update_panel(hass)
     # An open panel follows the entry across reloads (e.g. after the actions changed).

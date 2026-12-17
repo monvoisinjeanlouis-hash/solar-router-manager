@@ -45,6 +45,77 @@
       "mqtt_disabled": "MQTT is not enabled on the router (MQTT period set to 0)."
     }
   },
+  "config_subentries": {
+    "rule": {
+      "entry_type": "Rule",
+      "initiate_flow": {
+        "user": "Add a rule",
+        "reconfigure": "Edit the rule"
+      },
+      "step": {
+        "user": {
+          "title": "Rule",
+          "description": "While the conditions are met, the integration changes the action's mode and/or the thresholds of one of its periods, then puts the action's own settings back when the rule ends.",
+          "data": {
+            "name": "Name",
+            "action": "Action",
+            "conditions": "Conditions",
+            "end_conditions": "End conditions",
+            "action_mode": "Mode while the rule is active",
+            "period": "Period",
+            "threshold_w": "Threshold (or On below, On/Off relay)",
+            "max_opening": "Maximum opening",
+            "off_above_w": "Off above (On/Off relay)",
+            "restore": "Put the settings back when the rule ends"
+          },
+          "data_description": {
+            "conditions": "The rule starts when all of them are met.",
+            "end_conditions": "Optional. The rule ends when all of them are met (e.g. a lower battery level, for hysteresis). Without them, it ends as soon as the conditions are no longer met.",
+            "action_mode": "Leave empty to keep the mode.",
+            "period": "Number of the period in the day, from 1, whose thresholds change.",
+            "restore": "Unticked: the change is kept when the rule ends."
+          }
+        },
+        "reconfigure": {
+          "title": "Rule",
+          "description": "While the conditions are met, the integration changes the action's mode and/or the thresholds of one of its periods, then puts the action's own settings back when the rule ends.",
+          "data": {
+            "name": "Name",
+            "action": "Action",
+            "conditions": "Conditions",
+            "end_conditions": "End conditions",
+            "action_mode": "Mode while the rule is active",
+            "period": "Period",
+            "threshold_w": "Threshold (or On below, On/Off relay)",
+            "max_opening": "Maximum opening",
+            "off_above_w": "Off above (On/Off relay)",
+            "restore": "Put the settings back when the rule ends"
+          },
+          "data_description": {
+            "conditions": "The rule starts when all of them are met.",
+            "end_conditions": "Optional. The rule ends when all of them are met (e.g. a lower battery level, for hysteresis). Without them, it ends as soon as the conditions are no longer met.",
+            "action_mode": "Leave empty to keep the mode.",
+            "period": "Number of the period in the day, from 1, whose thresholds change.",
+            "restore": "Unticked: the change is kept when the rule ends."
+          }
+        }
+      },
+      "error": {
+        "action_unknown": "This action does not exist on the router.",
+        "invalid_conditions": "These conditions are not valid.",
+        "nothing_to_change": "Choose a mode, or a period and its thresholds.",
+        "no_threshold": "Give at least one threshold for this period.",
+        "period_missing": "Choose the period whose thresholds change.",
+        "mode_invalid": "This mode does not exist for this action (phase cutting: triac only; On/Off and PWM: relays only).",
+        "period_unknown": "This action has no such period.",
+        "value_range": "A value is out of range."
+      },
+      "abort": {
+        "router_not_loaded": "The router is not loaded: try again once it answers.",
+        "reconfigure_successful": "The rule was updated."
+      }
+    }
+  },
   "entity": {
     "sensor": {
       "grid_power": {

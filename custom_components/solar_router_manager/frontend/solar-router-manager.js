@@ -1,7 +1,7 @@
 // Solar Router Manager — sidebar panel and Lovelace card for F1ATB solar routers.
 // One vanilla script, no dependency: it only renders the snapshot pushed by the integration
 // (websocket `solar_router_manager/subscribe`).
-const SRM_VERSION = '0.2.1';
+const SRM_VERSION = '0.3.0';
 
 // Material Design Icons paths (Apache-2.0), inlined so the file has no dependency.
 const SRM_ICONS = {
@@ -101,7 +101,7 @@ const SRM_I18N = {
     ed_router: 'Router', ed_sections: 'Sections', ed_live: 'Live values', ed_actions: 'Actions', ed_settings: 'Configuration summary',
     // orders and editor
     ctl_for: 'for', ctl_on: 'Force on', ctl_off: 'Force off', ctl_auto: 'Auto', ctl_edit: 'Edit', min: 'min',
-    via_mqtt: 'orders by MQTT', via_http: 'orders by HTTP', add_action: 'Add an action', undo: 'Undo the last change',
+    rule_active: 'rule « {name} » active', via_mqtt: 'orders by MQTT', via_http: 'orders by HTTP', add_action: 'Add an action', undo: 'Undo the last change',
     confirm_undo: 'Put the actions back as they were before the change of {t}?', toast_undone: 'Previous actions restored',
     toast_order_mqtt: 'Order sent by MQTT', toast_order_http: 'Order sent to the router (HTTP)',
     toast_nothing: 'Nothing changed', toast_saved_mqtt: 'Changes sent by MQTT', toast_saved_http: 'Actions saved in the router',
@@ -166,7 +166,7 @@ const SRM_I18N = {
     data_source: 'Données en direct', last_measure: 'Dernière mesure',
     ed_router: 'Routeur', ed_sections: 'Sections', ed_live: 'Valeurs en direct', ed_actions: 'Actions', ed_settings: 'Résumé de la configuration',
     ctl_for: 'pendant', ctl_on: 'Forcer On', ctl_off: 'Forcer Off', ctl_auto: 'Auto', ctl_edit: 'Modifier', min: 'min',
-    via_mqtt: 'ordres par MQTT', via_http: 'ordres par HTTP', add_action: 'Ajouter une action', undo: 'Annuler la dernière modification',
+    rule_active: 'règle « {name} » en cours', via_mqtt: 'ordres par MQTT', via_http: 'ordres par HTTP', add_action: 'Ajouter une action', undo: 'Annuler la dernière modification',
     confirm_undo: 'Remettre les actions telles qu’elles étaient avant la modification de {t} ?', toast_undone: 'Actions précédentes restaurées',
     toast_order_mqtt: 'Ordre envoyé par MQTT', toast_order_http: 'Ordre envoyé au routeur (HTTP)',
     toast_nothing: 'Aucun changement', toast_saved_mqtt: 'Modifications envoyées par MQTT', toast_saved_http: 'Actions enregistrées dans le routeur',
@@ -696,7 +696,10 @@ class SolarRouterManagerPanel extends SrmBase {
     const orders = a.active ? `<button class="btn" data-do="on" data-pos="${pos}">${srmIcon('power', 14)}${srmEsc(t('ctl_on'))}</button>
       <button class="btn" data-do="off" data-pos="${pos}">${srmIcon('close', 14)}${srmEsc(t('ctl_off'))}</button>
       ${forced ? `<button class="btn" data-do="auto" data-pos="${pos}">${srmIcon('sync', 14)}${srmEsc(t('ctl_auto'))}</button>` : ''}` : '';
-    return `<div class="ctl">${orders}${via}<span class="grow"></span>
+    // Rules (set up on the integration's page) changing this action right now.
+    const rules = (s.rules || []).filter((r) => r.active && (String(r.action).toLowerCase() === a.title.toLowerCase() || String(r.action) === String(a.index)))
+      .map((r) => `<span class="pill" style="${srmPill(SRM_AMBER)}">${srmIcon('sync', 12)}${srmEsc(t('rule_active', { name: r.name }))}</span>`).join('');
+    return `<div class="ctl">${orders}${via}${rules}<span class="grow"></span>
       <button class="btn" data-do="edit" data-pos="${pos}">${srmIcon('pencil-outline', 14)}${srmEsc(t('ctl_edit'))}</button></div>`;
   }
   _overviewTab(s) {

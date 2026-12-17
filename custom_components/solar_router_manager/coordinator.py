@@ -57,6 +57,7 @@ class SolarRouterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.raw_config: dict[str, Any] = {}
         self.online = True  # MQTT availability topic; always True over HTTP
         self.sensors_loaded = False
+        self.rules: Any = None  # RuleManager, set by the entry's setup
         self._config: dict[str, Any] | None = None
         self._config_at: datetime | None = None
         self._live: dict[str, Any] = empty_live()
@@ -192,6 +193,35 @@ class SolarRouterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self._async_write(lambda raw: actions_to_raw(edits, raw))
         return MODE_HTTP
 
+    async def async_apply_actions(self, desired: list[dict[str, Any]]) -> str:
+        """Bring the router's modes and thresholds to ``desired`` (the rules). Answers how it was sent.
+
+        Only modes and thresholds may differ from the current actions. The undo backup is kept:
+        it stays the user's own last change.
+        """
+        orders = mqtt_changes(self.raw_config.get("Actions") or [], desired)
+        if orders is None:
+            raise F1atbInvalid("order_missing")
+        if not orders:
+            return "none"
+        if all(self.order_transport(i) == MODE_MQTT for i, _ in orders):
+            for index, change in orders:
+                await self._async_publish(index, mqtt_payload(**change))
+            # The router saves them; until its parameters are read again, assume it did.
+            self.raw_config = {**self.raw_config, "Actions": desired}
+            self._config_at = None
+            async_call_later(self.hass, 5, self._async_delayed_refresh)
+            return MODE_MQTT
+
+        def build(raw: dict[str, Any]) -> list[dict[str, Any]]:
+            actions = raw.get("Actions") or []
+            for index, change in orders:
+                actions = change_action(actions, index, **change)
+            return actions
+
+        await self._async_write(build, keep_undo=False)
+        return MODE_HTTP
+
     async def async_undo(self) -> None:
         """Put back the actions as they were before the last change."""
         if not self.backup:
@@ -199,11 +229,12 @@ class SolarRouterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         previous = self.backup["actions"]
         await self._async_write(lambda _raw: previous)
 
-    async def _async_write(self, build: Any) -> None:
+    async def _async_write(self, build: Any, keep_undo: bool = True) -> None:
         before = self._action_ids()
         previous = await self.client.write_actions(build)
-        self.backup = {"saved_at": dt_util.utcnow().isoformat(), "actions": previous}
-        await self._store.async_save(self.backup)
+        if keep_undo:
+            self.backup = {"saved_at": dt_util.utcnow().isoformat(), "actions": previous}
+            await self._store.async_save(self.backup)
         self._config_at = None
         await self.async_refresh()
         # Sensors are made per action: rebuild them when the list of actions changed.

@@ -4,6 +4,7 @@ Intégration Home Assistant pour les routeurs solaires **F1ATB** (RMS sur ESP32,
 
 - un **panneau latéral** « Routeur solaire » : vue d'ensemble en direct, planning 24 h de chaque action, toute la configuration du routeur, et (administrateurs) les **ordres** et l'**édition des actions** ;
 - une **carte Lovelace** `solar-router-manager-card` : mêmes informations en plus compact ;
+- des **règles** qui changent le mode ou les seuils d'une action tant que des conditions de Home Assistant sont remplies, sans automatisation à écrire ;
 - des **services** pour piloter les actions depuis vos automatisations ;
 - des **capteurs** : puissance réseau, énergies soutirée/injectée (jour et total), seconde sonde, températures, ouverture et heures équivalentes de chaque action, tarif, signal Wi-Fi, durée de fonctionnement.
 
@@ -69,6 +70,20 @@ Les mêmes ordres existent en services : `solar_router_manager.force_action`, `s
 **Écriture de la configuration.** Le reste des modifications (titre, sortie, périodes, conditions, ajout et suppression d'actions) passe par `/ParaNew`, comme la page Paramètres du routeur. Le firmware y remplace *tous* les paramètres, Wi-Fi compris. L'intégration relit donc `parametres.json` juste avant l'écriture, ne change que les actions, puis relit le résultat pour vérifier qu'il a bien été enregistré. Les mots de passe restent en mémoire le temps de l'écriture et ne sont jamais stockés. Les actions précédentes sont gardées dans le stockage de Home Assistant pour permettre l'annulation.
 
 > **Sécurité.** Sur le firmware F1ATB, `/ParaFixe` est servi **sans authentification** et contient les mots de passe Wi-Fi, MQTT et Enphase. L'intégration ne les recopie jamais : ni dans les entités, ni dans le panneau, ni dans les diagnostics. En revanche, toute machine de votre réseau peut les lire directement sur le routeur.
+
+## Règles : changer une action selon des conditions
+
+Une règle remplace une automatisation du type « si la batterie dépasse 94 %, passer le chauffe-eau en demi-sinus avec un seuil à 0 W et 50 % d'ouverture au maximum ». Elle se crée sur la carte de l'intégration (*Paramètres → Appareils et services → Solar Router Manager → Ajouter une règle*) :
+
+- **Action** : l'action du routeur à modifier ;
+- **Conditions** : les conditions de Home Assistant (état numérique, état, heure, modèle, et/ou…). La règle commence quand elles sont toutes remplies ;
+- **Conditions de fin** (facultatif) : la règle se termine quand elles sont toutes remplies, ce qui permet une hystérésis (début au-dessus de 94 %, fin en dessous de 90 %). Sans elles, la règle se termine dès que les conditions ne sont plus remplies ;
+- **Mode pendant la règle** et/ou **période** (numérotée à partir de 1) avec son **seuil**, son **ouverture maximale** ou, pour un relais On/Off, son seuil **Off au-dessus de** ;
+- **Remettre les réglages à la fin de la règle** (coché par défaut) : à la fin, l'action retrouve son mode et ses seuils d'avant. Si la case est décochée, le changement est conservé.
+
+Les règles passent par le même transport que les ordres (MQTT si le routeur est abonné, sinon une écriture HTTP). Le routeur n'est écrit qu'au début et à la fin d'une règle : un réglage modifié à la main pendant la règle est conservé jusqu'à sa fin. Les conditions sont vérifiées à chaque changement d'état des entités citées, et toutes les minutes pour les conditions d'heure. Si plusieurs règles visent la même action, elles s'appliquent dans l'ordre où elles ont commencé, et les réglages d'origine ne sont remis qu'à la fin de la dernière. L'état des règles en cours est conservé après un redémarrage de Home Assistant. Une écriture refusée par le routeur est retentée à la vérification suivante. Le panneau affiche « règle … en cours » sur les actions concernées. Le bouton « Annuler la dernière modification » ne tient pas compte des règles.
+
+Exemple, équivalent à l'automatisation ci-dessus : action *Chauffe-eau*, condition « état numérique de `sensor.ab2000_09650_soc_level` au-dessus de 94 », mode *Demi-sinus*, période 1, seuil 0 W, ouverture maximale 50 %.
 
 ## Développement
 
