@@ -1,0 +1,111 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "F1ATB solar router",
+        "description": "Address of the router on your network (firmware 17.x).",
+        "data": {
+          "host": "Host or IP address",
+          "port": "Port",
+          "mode": "Live data source"
+        },
+        "data_description": {
+          "mode": "HTTP: Home Assistant polls the router. MQTT: it listens to what the router publishes, with no request to the ESP32 (MQTT must be enabled on the router and in Home Assistant). The configuration is always read over HTTP, every 30 min."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "The router does not answer at this address.",
+      "unsupported": "This device is not a supported F1ATB router: {detail}",
+      "mqtt_not_configured": "The MQTT integration is not set up in Home Assistant.",
+      "mqtt_disabled": "MQTT is not enabled on the router (MQTT period set to 0)."
+    },
+    "abort": {
+      "already_configured": "This router is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Solar Router Manager",
+        "data": {
+          "scan_interval": "HTTP polling interval (seconds)",
+          "show_panel": "Show the sidebar panel",
+          "mode": "Live data source",
+          "create_sensors": "Create sensors"
+        },
+        "data_description": {
+          "create_sensors": "Over MQTT the router's auto-discovery already creates its sensors: leave unticked to avoid duplicates.",
+          "scan_interval": "Only used in HTTP mode."
+        }
+      }
+    },
+    "error": {
+      "mqtt_not_configured": "The MQTT integration is not set up in Home Assistant.",
+      "mqtt_disabled": "MQTT is not enabled on the router (MQTT period set to 0)."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "grid_power": {
+        "name": "Grid power"
+      },
+      "grid_import_power": {
+        "name": "Grid import power"
+      },
+      "grid_export_power": {
+        "name": "Grid export power"
+      },
+      "grid_import_today": {
+        "name": "Grid import today"
+      },
+      "grid_export_today": {
+        "name": "Grid export today"
+      },
+      "grid_import_total": {
+        "name": "Grid import total"
+      },
+      "grid_export_total": {
+        "name": "Grid export total"
+      },
+      "second_power": {
+        "name": "Second probe power"
+      },
+      "second_import_today": {
+        "name": "Second probe import today"
+      },
+      "second_export_today": {
+        "name": "Second probe export today"
+      },
+      "second_import_total": {
+        "name": "Second probe import total"
+      },
+      "second_export_total": {
+        "name": "Second probe export total"
+      },
+      "tariff": {
+        "name": "Tariff"
+      },
+      "wifi_signal": {
+        "name": "Wi-Fi signal"
+      },
+      "uptime": {
+        "name": "Uptime"
+      },
+      "measure_source": {
+        "name": "Measurement source"
+      },
+      "action_hours": {
+        "name": "{action} hours today"
+      }
+    }
+  },
+  "selector": {
+    "mode": {
+      "options": {
+        "http": "HTTP (poll the router)",
+        "mqtt": "MQTT (listen to the router's publications)"
+      }
+    }
+  }
+}

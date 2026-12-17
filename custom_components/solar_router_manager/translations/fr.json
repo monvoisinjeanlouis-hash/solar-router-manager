@@ -1,0 +1,111 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Routeur solaire F1ATB",
+        "description": "Adresse du routeur sur votre réseau (firmware 17.x).",
+        "data": {
+          "host": "Nom d'hôte ou adresse IP",
+          "port": "Port",
+          "mode": "Source des données en direct"
+        },
+        "data_description": {
+          "mode": "HTTP : Home Assistant interroge le routeur. MQTT : il écoute ce que le routeur publie, sans aucune requête vers l'ESP32 (le MQTT doit être activé dans le routeur et dans Home Assistant). La configuration est toujours lue en HTTP, toutes les 30 min."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Le routeur ne répond pas à cette adresse.",
+      "unsupported": "Cet appareil n'est pas un routeur F1ATB pris en charge : {detail}",
+      "mqtt_not_configured": "L'intégration MQTT n'est pas configurée dans Home Assistant.",
+      "mqtt_disabled": "Le MQTT n'est pas activé dans le routeur (période d'envoi MQTT à 0)."
+    },
+    "abort": {
+      "already_configured": "Ce routeur est déjà configuré."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Solar Router Manager",
+        "data": {
+          "scan_interval": "Intervalle d'interrogation HTTP (secondes)",
+          "show_panel": "Afficher le panneau latéral",
+          "mode": "Source des données en direct",
+          "create_sensors": "Créer les capteurs"
+        },
+        "data_description": {
+          "create_sensors": "En MQTT, l'auto-découverte du routeur crée déjà ses capteurs : laissez décoché pour éviter les doublons.",
+          "scan_interval": "Utilisé seulement en mode HTTP."
+        }
+      }
+    },
+    "error": {
+      "mqtt_not_configured": "L'intégration MQTT n'est pas configurée dans Home Assistant.",
+      "mqtt_disabled": "Le MQTT n'est pas activé dans le routeur (période d'envoi MQTT à 0)."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "grid_power": {
+        "name": "Puissance réseau"
+      },
+      "grid_import_power": {
+        "name": "Puissance soutirée"
+      },
+      "grid_export_power": {
+        "name": "Puissance injectée"
+      },
+      "grid_import_today": {
+        "name": "Énergie soutirée aujourd'hui"
+      },
+      "grid_export_today": {
+        "name": "Énergie injectée aujourd'hui"
+      },
+      "grid_import_total": {
+        "name": "Énergie soutirée totale"
+      },
+      "grid_export_total": {
+        "name": "Énergie injectée totale"
+      },
+      "second_power": {
+        "name": "Puissance seconde sonde"
+      },
+      "second_import_today": {
+        "name": "Seconde sonde, soutirée aujourd'hui"
+      },
+      "second_export_today": {
+        "name": "Seconde sonde, injectée aujourd'hui"
+      },
+      "second_import_total": {
+        "name": "Seconde sonde, soutirée totale"
+      },
+      "second_export_total": {
+        "name": "Seconde sonde, injectée totale"
+      },
+      "tariff": {
+        "name": "Tarif"
+      },
+      "wifi_signal": {
+        "name": "Signal Wi-Fi"
+      },
+      "uptime": {
+        "name": "Durée de fonctionnement"
+      },
+      "measure_source": {
+        "name": "Source de mesure"
+      },
+      "action_hours": {
+        "name": "{action}, heures aujourd'hui"
+      }
+    }
+  },
+  "selector": {
+    "mode": {
+      "options": {
+        "http": "HTTP (interrogation du routeur)",
+        "mqtt": "MQTT (écoute des publications du routeur)"
+      }
+    }
+  }
+}

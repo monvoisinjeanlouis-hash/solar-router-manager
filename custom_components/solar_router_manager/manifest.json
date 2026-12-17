@@ -1,0 +1,14 @@
+{
+  "domain": "solar_router_manager",
+  "name": "Solar Router Manager",
+  "after_dependencies": ["mqtt"],
+  "codeowners": ["@monvoisinjeanlouis-hash"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],
+  "documentation": "https://github.com/monvoisinjeanlouis-hash/solar-router-manager",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/monvoisinjeanlouis-hash/solar-router-manager/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}
