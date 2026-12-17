@@ -1,7 +1,7 @@
 // Solar Router Manager — sidebar panel and Lovelace card for F1ATB solar routers.
 // One vanilla script, no dependency: it only renders the snapshot pushed by the integration
 // (websocket `solar_router_manager/subscribe`).
-const SRM_VERSION = '0.3.1';
+const SRM_VERSION = '0.3.2';
 
 // Material Design Icons paths (Apache-2.0), inlined so the file has no dependency.
 const SRM_ICONS = {
@@ -563,6 +563,7 @@ class SrmBase extends HTMLElement {
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
+    this._editor?.updateHass?.(hass);
     const dark = !!hass?.themes?.darkMode;
     if (dark !== this._dark) { this._dark = dark; if (!first) this._render(); }
     if (first || (!this._unsub && this.isConnected)) this._subscribe();
@@ -1071,8 +1072,22 @@ class SrmEditor {
 // Home Assistant's own condition editor (ha-selector) is only loaded by some of its pages: load it
 // through the configuration panel, as custom cards do. Without it, a simpler editor is used.
 let srmHaSelector = null;
-function srmLoadHaSelector() {
-  if (customElements.get('ha-selector')) return Promise.resolve(true);
+let srmHaStrings = null;
+// The condition editor and its "add a condition" dialog take their texts from the configuration
+// panel's translations (and the integrations' condition names): load them, or they show empty.
+function srmLoadHaStrings(hass) {
+  if (!srmHaStrings) {
+    srmHaStrings = Promise.all([
+      hass?.loadFragmentTranslation?.('config'),
+      hass?.loadBackendTranslation?.('conditions'),
+      hass?.loadBackendTranslation?.('title'),
+    ].map((p) => Promise.resolve(p).catch(() => null)));
+  }
+  return srmHaStrings;
+}
+function srmLoadHaSelector(hass) {
+  const strings = srmLoadHaStrings(hass);
+  if (customElements.get('ha-selector')) return strings.then(() => true);
   if (srmHaSelector) return srmHaSelector;
   const load = (async () => {
     await customElements.whenDefined('partial-panel-resolver');
@@ -1086,7 +1101,7 @@ function srmLoadHaSelector() {
     await customElements.whenDefined('ha-selector');
     return true;
   })().catch(() => false);
-  srmHaSelector = Promise.race([load, new Promise((r) => setTimeout(() => r(false), 6000))])
+  srmHaSelector = Promise.race([Promise.all([load, strings]).then(([ok]) => ok), new Promise((r) => setTimeout(() => r(false), 6000))])
     .then((ok) => ok && !!customElements.get('ha-selector'));
   return srmHaSelector;
 }
@@ -1158,6 +1173,10 @@ function srmFromSimple(x) {
 }
 
 class SrmRuleEditor {
+  updateHass(hass) {
+    this.hass = hass;
+    this.selectors.forEach((el) => { el.hass = hass; });
+  }
   constructor(panel, snap, rule) {
     this.panel = panel;
     this.hass = panel._hass;
@@ -1168,9 +1187,10 @@ class SrmRuleEditor {
     this.data.name = rule ? rule.name : '';
     this.saving = false;
     this.error = '';
-    this.haReady = !!customElements.get('ha-selector');
+    this.haReady = false;
     this.json = {};  // condition key -> text being typed, when shown as JSON
-    if (!this.haReady) srmLoadHaSelector().then((ok) => { if (ok && this.panel._editor === this) { this.haReady = true; this.render(); } });
+    this.selectors = [];
+    srmLoadHaSelector(this.hass).then((ok) => { if (ok && this.panel._editor === this) { this.haReady = true; this.render(); } });
   }
   t(k, v) { return srmT(this.hass, k, v); }
   get action() {
@@ -1216,6 +1236,7 @@ class SrmRuleEditor {
       <button class="btn primary" data-act="save" ${this.saving ? 'disabled' : ''}>${srmIcon(this.saving ? 'timer-sand' : 'check', 16)}${srmEsc(t(this.saving ? 'ed_saving' : 'ed_save'))}</button></div></div>`;
     host.innerHTML = `<div class="backdrop">${o}</div>`;
     host.classList.add('open');
+    this.selectors = [];
     this._mountConditions(host, 'conditions');
     this._mountConditions(host, 'end_conditions');
     if (!this._bound) this._bind(host);
@@ -1227,8 +1248,9 @@ class SrmRuleEditor {
     const t = (k, v) => this.t(k, v);
     if (this.haReady) {
       const el = document.createElement('ha-selector');
-      el.hass = this.hass;
+      el.hass = this.panel._hass;
       el.selector = { condition: {} };
+      this.selectors.push(el);
       el.value = this.data[key] || [];
       el.addEventListener('value-changed', (e) => { e.stopPropagation(); this.data[key] = e.detail.value || []; });
       box.appendChild(el);
