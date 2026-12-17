@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
+import voluptuous as vol
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import condition
@@ -114,6 +115,41 @@ async def async_validate_conditions(hass: HomeAssistant, configs: list[dict[str,
         checker.async_unload()
 
 
+def clean_rule(data: dict[str, Any]) -> dict[str, Any]:
+    """A rule's fields without the empty ones."""
+    return {k: v for k, v in data.items() if v not in (None, "", [])}
+
+
+async def async_validate_rule(hass: HomeAssistant, data: dict[str, Any],
+                              raw_actions: list[dict[str, Any]]) -> tuple[str, str] | None:
+    """``(field, error code)`` when the rule cannot be used, else ``None`` (from the flow and the panel).
+
+    What the router would refuse (mode, period, range) raises ``F1atbInvalid``.
+    """
+    if not str(data.get(CONF_NAME) or "").strip():
+        return CONF_NAME, "name_required"
+    index = find_action(raw_actions, data.get(CONF_ACTION, ""))
+    if index is None:
+        return CONF_ACTION, "action_unknown"
+    if not data.get(CONF_CONDITIONS):
+        return CONF_CONDITIONS, "invalid_conditions"
+    for key in (CONF_CONDITIONS, CONF_END_CONDITIONS):
+        if key in data:
+            try:
+                await async_validate_conditions(hass, data[key])
+            except (HomeAssistantError, vol.Invalid, TypeError, ValueError):
+                return key, "invalid_conditions"
+    change = rule_change(data)
+    if not change:
+        return "base", "nothing_to_change"
+    if "period" in change and not change["values"]:
+        return "base", "no_threshold"
+    if "period" not in change and any(k in data for k in VALUE_KEYS):
+        return CONF_PERIOD, "period_missing"
+    change_action(raw_actions, index, **change)  # raises F1atbInvalid, with its context for the panel
+    return None
+
+
 class RuleManager:
     """The rules of one router."""
 
@@ -127,6 +163,7 @@ class RuleManager:
         self.base: dict[str, dict[str, Any]] = {}  # action index -> its own settings, kept aside
         self.pending = False  # the last write failed: try again at the next check
         self.last_error: str | None = None
+        self.errors: dict[str, str] = {}  # rule id -> why it cannot be used
         self._lock = asyncio.Lock()
         self._unsubs: list[CALLBACK_TYPE] = []
 
@@ -141,7 +178,8 @@ class RuleManager:
                 continue
             try:
                 self.rules.append(await self._build(sub.subentry_id, sub.title, dict(sub.data)))
-            except (HomeAssistantError, ValueError) as err:
+            except (HomeAssistantError, vol.Invalid, ValueError) as err:
+                self.errors[sub.subentry_id] = str(err)
                 _LOGGER.error("Rule '%s' of %s cannot be used: %s", sub.title, entry.title, err)
         entities = set().union(*(r.entities for r in self.rules)) if self.rules else set()
         if entities:
@@ -259,6 +297,11 @@ class RuleManager:
         await self._store.async_save({"active": self.active, "base": self.base, "pending": self.pending})
 
     def summary(self) -> list[dict[str, Any]]:
-        """For the panel."""
-        return [{"id": r.rule_id, "name": r.name, "action": r.action, "active": r.rule_id in self.active,
-                 "change": r.change, "restore": r.restore} for r in self.rules]
+        """Every rule of the router, for the panel (with its fields, to edit it)."""
+        out = []
+        for sub in self.coordinator.config_entry.subentries.values():
+            if sub.subentry_type == SUBENTRY_RULE:
+                out.append({"id": sub.subentry_id, "name": sub.title, "action": sub.data.get(CONF_ACTION),
+                            "active": sub.subentry_id in self.active, "error": self.errors.get(sub.subentry_id),
+                            "data": dict(sub.data)})
+        return out

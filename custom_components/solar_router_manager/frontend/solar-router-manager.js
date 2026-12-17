@@ -1,7 +1,7 @@
 // Solar Router Manager — sidebar panel and Lovelace card for F1ATB solar routers.
 // One vanilla script, no dependency: it only renders the snapshot pushed by the integration
 // (websocket `solar_router_manager/subscribe`).
-const SRM_VERSION = '0.3.0';
+const SRM_VERSION = '0.3.1';
 
 // Material Design Icons paths (Apache-2.0), inlined so the file has no dependency.
 const SRM_ICONS = {
@@ -132,6 +132,19 @@ const SRM_I18N = {
     err_action_unknown: 'Unknown action.', err_period_unknown: 'Unknown period.', err_order_missing: 'No order given.',
     err_router_error: 'The router refused or did not answer: {message}', err_not_found: 'Router not found.',
     err_unauthorized: 'Only administrators can change the router.',
+    // rules
+    tab_rules: 'Rules', rules_intro: 'A rule changes the mode of an action, or the thresholds of one of its periods, while Home Assistant conditions are met, then puts its settings back.',
+    add_rule: 'Add a rule', no_rules: 'No rule yet.', rule_new: 'New rule', rule_edit: 'Edit « {name} »', rule_name: 'Name', rule_action: 'Action',
+    rule_when: 'Starts when', rule_until: 'Ends when (optional)', rule_until_hint: 'Without end conditions, the rule ends as soon as its conditions are no longer met. Use them for a hysteresis (e.g. starts above 94 %, ends below 90 %).',
+    rule_change: 'During the rule', rule_mode: 'Mode', rule_keep_mode: '— keep the mode', rule_period: 'Period whose thresholds change', rule_no_period: '— no threshold change',
+    rule_restore: 'Put the settings back when the rule ends', rule_kept: 'change kept at the end', rule_on: 'active', rule_off: 'waiting', rule_broken: 'invalid',
+    rule_delete: 'Delete the rule', confirm_rule_delete: 'Delete the rule « {name} »? If it is active, the action gets its own settings back.',
+    toast_rule_saved: 'Rule saved', toast_rule_deleted: 'Rule deleted', rule_current: 'now {v}',
+    cond_and: ' and ', cond_or: ' or ', cond_not: 'not ', cond_template: 'template', cond_after: 'after {t}', cond_before: 'before {t}', cond_sun: 'sun', cond_other: '{c} condition',
+    cond_entity: 'Entity', cond_above: 'above', cond_below: 'below', cond_is: 'is', cond_value: 'Value', cond_none: 'none',
+    cond_json_hint: 'Home Assistant’s condition editor could not be loaded: conditions in JSON, as in an automation.', cond_json_bad: 'Invalid JSON.',
+    err_name_required: 'Give the rule a name.', err_invalid_conditions: 'These conditions are not valid.', err_nothing_to_change: 'Choose a mode, or a period and its thresholds.',
+    err_no_threshold: 'Give at least one threshold for this period.', err_period_missing: 'Choose the period whose thresholds change.', err_rule_unknown: 'This rule no longer exists.',
   },
   fr: {
     router: 'Routeur solaire', loading: 'Chargement…', no_router: 'Aucun routeur solaire configuré. Ajoutez-en un dans Paramètres → Appareils et services.',
@@ -197,6 +210,19 @@ const SRM_I18N = {
     err_action_unknown: 'Action inconnue.', err_period_unknown: 'Période inconnue.', err_order_missing: 'Aucun ordre donné.',
     err_router_error: 'Le routeur a refusé ou n’a pas répondu : {message}', err_not_found: 'Routeur introuvable.',
     err_unauthorized: 'Seuls les administrateurs peuvent modifier le routeur.',
+    // règles
+    tab_rules: 'Règles', rules_intro: 'Une règle change le mode d’une action, ou les seuils d’une de ses périodes, tant que des conditions de Home Assistant sont remplies, puis remet ses réglages.',
+    add_rule: 'Ajouter une règle', no_rules: 'Aucune règle pour l’instant.', rule_new: 'Nouvelle règle', rule_edit: 'Modifier « {name} »', rule_name: 'Nom', rule_action: 'Action',
+    rule_when: 'Commence quand', rule_until: 'Se termine quand (facultatif)', rule_until_hint: 'Sans conditions de fin, la règle se termine dès que ses conditions ne sont plus remplies. Elles servent à une hystérésis (par ex. début au-dessus de 94 %, fin en dessous de 90 %).',
+    rule_change: 'Pendant la règle', rule_mode: 'Mode', rule_keep_mode: '— garder le mode', rule_period: 'Période dont les seuils changent', rule_no_period: '— pas de changement de seuils',
+    rule_restore: 'Remettre les réglages à la fin de la règle', rule_kept: 'changement gardé à la fin', rule_on: 'en cours', rule_off: 'en attente', rule_broken: 'invalide',
+    rule_delete: 'Supprimer la règle', confirm_rule_delete: 'Supprimer la règle « {name} » ? Si elle est en cours, l’action retrouve ses réglages.',
+    toast_rule_saved: 'Règle enregistrée', toast_rule_deleted: 'Règle supprimée', rule_current: 'actuellement {v}',
+    cond_and: ' et ', cond_or: ' ou ', cond_not: 'non ', cond_template: 'modèle', cond_after: 'après {t}', cond_before: 'avant {t}', cond_sun: 'soleil', cond_other: 'condition {c}',
+    cond_entity: 'Entité', cond_above: 'au-dessus de', cond_below: 'en dessous de', cond_is: 'est', cond_value: 'Valeur', cond_none: 'aucune',
+    cond_json_hint: 'L’éditeur de conditions de Home Assistant n’a pas pu être chargé : conditions en JSON, comme dans une automatisation.', cond_json_bad: 'JSON invalide.',
+    err_name_required: 'Donnez un nom à la règle.', err_invalid_conditions: 'Ces conditions ne sont pas valides.', err_nothing_to_change: 'Choisissez un mode, ou une période et ses seuils.',
+    err_no_threshold: 'Indiquez au moins un seuil pour cette période.', err_period_missing: 'Choisissez la période dont les seuils changent.', err_rule_unknown: 'Cette règle n’existe plus.',
   },
 };
 
@@ -329,6 +355,13 @@ code{font-family:var(--code-font-family,monospace);font-size:12px;background:var
 details summary{cursor:pointer;font-size:12px;color:var(--secondary-text-color)}
 .crow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
 .crow > .lb{min-width:90px}
+.rule{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--divider-color)}
+.rule:first-of-type{border-top:0}
+.rule .rmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;font-size:13px}
+.rule .rname{font-weight:500;font-size:14px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.rule .rbtns{display:flex;gap:6px;flex-wrap:wrap}
+.dlg textarea{font:12px/1.4 var(--code-font-family, monospace);width:100%;min-height:110px;box-sizing:border-box;padding:6px 8px;border-radius:8px;border:1px solid var(--divider-color);background:var(--secondary-background-color);color:var(--primary-text-color)}
+.cbox{border:1px solid var(--divider-color);border-radius:10px;padding:8px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(8px);background:var(--primary-text-color);color:var(--card-background-color);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;z-index:11;max-width:90vw}
 #toast.show{opacity:1;transform:translateX(-50%)}
 #toast.bad{background:${SRM_RED};color:#fff}
@@ -624,8 +657,9 @@ class SolarRouterManagerPanel extends SrmBase {
     else if (!s?.config) body = `<div class="empty">${srmEsc(this._t('loading'))}</div>`;
     else if (this._tab === 'actions') body = this._actionsTab(s);
     else if (this._tab === 'settings') body = srmSettings(this._hass, s.config);
+    else if (this._tab === 'rules') body = this._rulesTab(s);
     else body = this._overviewTab(s);
-    const tabs = ['overview', 'actions', 'settings'].map((k) => `<button class="tab ${this._tab === k ? 'on' : ''}" data-tab="${k}">${srmEsc(this._t(`tab_${k}`))}</button>`).join('');
+    const tabs = ['overview', 'actions', 'rules', 'settings'].map((k) => `<button class="tab ${this._tab === k ? 'on' : ''}" data-tab="${k}">${srmEsc(this._t(`tab_${k}`))}</button>`).join('');
     const foot = s?.config_updated ? `<div class="muted" style="text-align:center">${srmEsc(this._t('updated', { t: new Date(s.config_updated).toLocaleTimeString(this._hass?.locale?.language) }))}</div>` : '';
     main.innerHTML = `${this._header(menu)}<nav class="tabs">${tabs}</nav><main>${body}${foot}</main>`;
   }
@@ -650,6 +684,9 @@ class SolarRouterManagerPanel extends SrmBase {
       case 'edit': this._openEditor(pos, false); break;
       case 'add': this._openEditor(null, true); break;
       case 'undo': this._undo(); break;
+      case 'add-rule': this._openRule(null); break;
+      case 'edit-rule': this._openRule(b.dataset.id); break;
+      case 'del-rule': this._deleteRule(b.dataset.id); break;
       default: break;
     }
   }
@@ -680,6 +717,43 @@ class SolarRouterManagerPanel extends SrmBase {
     } catch (err) {
       this._toast(srmErrorText(this._hass, err, this._snap?.config?.actions), true);
     }
+  }
+  _openRule(id) {
+    if (!this._snap?.config || !this._admin) return;
+    const rule = id ? (this._snap.rules || []).find((r) => r.id === id) : null;
+    this._editor = new SrmRuleEditor(this, this._snap, rule);
+    this._editor.render();
+  }
+  async _deleteRule(id) {
+    const rule = (this._snap?.rules || []).find((r) => r.id === id);
+    if (!rule || !window.confirm(this._t('confirm_rule_delete', { name: rule.name }))) return;
+    try {
+      await this._hass.callWS({ type: 'solar_router_manager/delete_rule', entry_id: this._entry, rule_id: id });
+      this._toast(this._t('toast_rule_deleted'));
+    } catch (err) {
+      this._toast(srmErrorText(this._hass, err, this._snap?.config?.actions), true);
+    }
+  }
+  _rulesTab(s) {
+    const t = (k, v) => this._t(k, v);
+    const rules = s.rules || [];
+    const add = this._admin ? `<button class="btn primary" data-do="add-rule">${srmIcon('plus', 14)}${srmEsc(t('add_rule'))}</button>` : '';
+    const rows = rules.map((r) => {
+      const status = r.error ? [SRM_RED, 'rule_broken'] : r.active ? [SRM_AMBER, 'rule_on'] : [SRM_BLUE, 'rule_off'];
+      const d = r.data || {};
+      const until = (d.end_conditions || []).length ? ` · ${t('rule_until').replace(/\s*\(.*\)$/, '')} : ${srmCondText(this._hass, d.end_conditions)}` : '';
+      const btns = this._admin ? `<div class="rbtns"><button class="btn" data-do="edit-rule" data-id="${srmEsc(r.id)}">${srmIcon('pencil-outline', 14)}${srmEsc(t('ctl_edit'))}</button>
+        <button class="btn danger" data-do="del-rule" data-id="${srmEsc(r.id)}" title="${srmEsc(t('rule_delete'))}">${srmIcon('trash-can-outline', 14)}</button></div>` : '';
+      return `<div class="rule"><div class="rmain"><div class="rname">${srmEsc(r.name)}<span class="pill" style="${srmPill(status[0])}">${srmEsc(t(status[1]))}</span>
+          <span class="muted">· ${srmEsc(d.action || '')}</span></div>
+        <div>${srmEsc(t('rule_when'))} : ${srmEsc(srmCondText(this._hass, d.conditions))}${srmEsc(until)}</div>
+        <div class="muted">${srmEsc(srmRuleChangeText(this._hass, d))}${d.restore === false ? ` · ${srmEsc(t('rule_kept'))}` : ''}</div>
+        ${r.error ? `<div class="err">${srmEsc(r.error)}</div>` : ''}</div>${btns}</div>`;
+    }).join('');
+    const err = s.rules_error ? `<div class="err">${srmEsc(t('err_router_error', { message: s.rules_error }))}</div>` : '';
+    return `<div class="box"><h3>${srmIcon('sync', 18)}${srmEsc(t('tab_rules'))}<span class="aside">${add}</span></h3>
+      <div class="muted" style="margin-bottom:6px">${srmEsc(t('rules_intro'))}</div>${err}
+      ${rows || `<div class="empty">${srmEsc(t('no_rules'))}</div>`}</div>`;
   }
   _openEditor(pos, isNew) {
     if (!this._snap?.config || !this._admin) return;
@@ -990,6 +1064,255 @@ class SrmEditor {
 
   remove() {
     this._send(this.list.filter((_x, i) => i !== this.pos), 'confirm_delete');
+  }
+}
+
+// ── Rules (administrators) ───────────────────────────────────────────────────
+// Home Assistant's own condition editor (ha-selector) is only loaded by some of its pages: load it
+// through the configuration panel, as custom cards do. Without it, a simpler editor is used.
+let srmHaSelector = null;
+function srmLoadHaSelector() {
+  if (customElements.get('ha-selector')) return Promise.resolve(true);
+  if (srmHaSelector) return srmHaSelector;
+  const load = (async () => {
+    await customElements.whenDefined('partial-panel-resolver');
+    const ppr = document.createElement('partial-panel-resolver');
+    ppr.hass = { panels: [{ url_path: 'tmp', component_name: 'config' }] };
+    ppr._updateRoutes();
+    await ppr.routerOptions.routes.tmp.load();
+    await customElements.whenDefined('ha-panel-config');
+    const cpr = document.createElement('ha-panel-config');
+    await cpr.routerOptions.routes.automation.load();
+    await customElements.whenDefined('ha-selector');
+    return true;
+  })().catch(() => false);
+  srmHaSelector = Promise.race([load, new Promise((r) => setTimeout(() => r(false), 6000))])
+    .then((ok) => ok && !!customElements.get('ha-selector'));
+  return srmHaSelector;
+}
+
+function srmEntityName(hass, id) {
+  return hass?.states?.[id]?.attributes?.friendly_name || id;
+}
+// A short text for conditions, e.g. "Battery > 94 and after 10:00".
+function srmCondText(hass, conds) {
+  const t = (k, v) => srmT(hass, k, v);
+  const one = (c) => {
+    if (!c || typeof c !== 'object') return String(c);
+    const ids = [].concat(c.entity_id || []);
+    const who = ids.map((id) => srmEntityName(hass, id)).join(', ');
+    const unit = ids.length === 1 ? (hass?.states?.[ids[0]]?.attributes?.unit_of_measurement || '') : '';
+    switch (c.condition) {
+      case 'numeric_state': {
+        const p = [];
+        if (c.above != null) p.push(`${who} > ${c.above}${unit ? ` ${unit}` : ''}`);
+        if (c.below != null) p.push(`${who} < ${c.below}${unit ? ` ${unit}` : ''}`);
+        return p.join(t('cond_and')) || who;
+      }
+      case 'state': return `${who} = ${[].concat(c.state).join(' / ')}`;
+      case 'time': return [c.after ? t('cond_after', { t: c.after }) : '', c.before ? t('cond_before', { t: c.before }) : ''].filter(Boolean).join(' ') || 'time';
+      case 'sun': return t('cond_sun');
+      case 'template': return t('cond_template');
+      case 'and': return `(${(c.conditions || []).map(one).join(t('cond_and'))})`;
+      case 'or': return `(${(c.conditions || []).map(one).join(t('cond_or'))})`;
+      case 'not': return `${t('cond_not')}(${(c.conditions || []).map(one).join(t('cond_and'))})`;
+      default: return t('cond_other', { c: c.condition || '?' });
+    }
+  };
+  const list = [].concat(conds || []);
+  return list.length ? list.map(one).join(t('cond_and')) : t('cond_none');
+}
+function srmRuleChangeText(hass, d) {
+  const t = (k, v) => srmT(hass, k, v);
+  const parts = [];
+  if (d.action_mode) parts.push(`${t('rule_mode')} ${t(`mode_${d.action_mode}`)}`);
+  if (d.period) {
+    const v = [];
+    if (d.threshold_w != null) v.push(`${t('f_threshold_w')} ${d.threshold_w} W`);
+    if (d.max_opening != null) v.push(`${t('f_max_opening')} ${d.max_opening} %`);
+    if (d.off_above_w != null) v.push(`${t('f_off_above_w')} ${d.off_above_w} W`);
+    parts.push(`${t('period_n', { n: d.period })} : ${v.join(', ')}`);
+  }
+  return parts.join(' · ');
+}
+
+// A single "entity above / below / is value" condition, editable without Home Assistant's editor.
+function srmSimpleCond(conds) {
+  const list = conds || [];
+  if (!list.length) return { entity: '', op: 'above', value: '' };
+  if (list.length !== 1) return null;
+  const c = list[0];
+  if (typeof c.entity_id !== 'string' && !(Array.isArray(c.entity_id) && c.entity_id.length === 1)) return null;
+  const entity = [].concat(c.entity_id)[0];
+  const extra = Object.keys(c).filter((k) => !['condition', 'entity_id', 'above', 'below', 'state'].includes(k));
+  if (extra.length) return null;
+  if (c.condition === 'numeric_state' && (c.above != null) !== (c.below != null)) return { entity, op: c.above != null ? 'above' : 'below', value: c.above ?? c.below };
+  if (c.condition === 'state' && typeof c.state === 'string') return { entity, op: 'is', value: c.state };
+  return null;
+}
+function srmFromSimple(x) {
+  if (!x.entity || x.value === '' || x.value == null) return [];
+  if (x.op === 'is') return [{ condition: 'state', entity_id: x.entity, state: String(x.value) }];
+  const n = Number(x.value);
+  return [{ condition: 'numeric_state', entity_id: x.entity, [x.op]: Number.isNaN(n) ? x.value : n }];
+}
+
+class SrmRuleEditor {
+  constructor(panel, snap, rule) {
+    this.panel = panel;
+    this.hass = panel._hass;
+    this.snap = snap;
+    this.rule = rule;
+    const actions = (snap.config.actions || []).filter((a) => a.present !== false);
+    this.data = rule ? srmClone(rule.data) : { name: '', action: actions.find((a) => a.active)?.title || actions[0]?.title || '', conditions: [], restore: true };
+    this.data.name = rule ? rule.name : '';
+    this.saving = false;
+    this.error = '';
+    this.haReady = !!customElements.get('ha-selector');
+    this.json = {};  // condition key -> text being typed, when shown as JSON
+    if (!this.haReady) srmLoadHaSelector().then((ok) => { if (ok && this.panel._editor === this) { this.haReady = true; this.render(); } });
+  }
+  t(k, v) { return srmT(this.hass, k, v); }
+  get action() {
+    const acts = this.snap.config.actions || [];
+    const w = String(this.data.action || '').toLowerCase();
+    return acts.find((a) => a.title.toLowerCase() === w) || acts.find((a) => String(a.index) === w);
+  }
+
+  render() {
+    const host = this.panel.shadowRoot.getElementById('overlay');
+    if (!host) return;
+    const t = (k, v) => this.t(k, v);
+    const d = this.data;
+    const a = this.action;
+    const kind = a && a.index === 0 ? 'triac' : 'relay';
+    const field = (label, body, hint = '') => `<label class="fld"><span class="lb">${srmEsc(label)}</span>${body}${hint ? `<span class="hint">${srmEsc(hint)}</span>` : ''}</label>`;
+    const opt = (v, l, cur) => `<option value="${srmEsc(v)}" ${String(cur ?? '') === String(v) ? 'selected' : ''}>${srmEsc(l)}</option>`;
+    const acts = (this.snap.config.actions || []).filter((x) => x.present !== false);
+    const period = a?.periods?.[Number(d.period) - 1];
+    const mode = d.action_mode || a?.mode;
+    const onOff = mode === 'on_off';
+    const cur = (key) => (period && period[key] != null ? t('rule_current', { v: period[key] }) : '');
+    const num = (key, label, unit, min, max) => field(label, `<span class="inl"><input type="number" data-r="${key}" value="${d[key] ?? ''}" ${min != null ? `min="${min}"` : ''} ${max != null ? `max="${max}"` : ''} placeholder="${srmEsc(cur(key === 'threshold_w' && onOff ? 'on_below_w' : key))}"><span class="u">${unit}</span></span>`);
+
+    let o = `<div class="dlg" role="dialog" aria-modal="true"><div class="dlg-head"><h2>${srmEsc(this.rule ? t('rule_edit', { name: this.rule.name }) : t('rule_new'))}</h2>
+      <button class="round plain" data-act="close" aria-label="${srmEsc(t('cancel'))}">${srmIcon('close', 18)}</button></div><div class="dlg-body">`;
+    o += `<div class="row2">${field(t('rule_name'), `<input type="text" data-r="name" value="${srmEsc(d.name || '')}">`)}
+      ${field(t('rule_action'), `<select data-r="action" data-re>${acts.map((x) => opt(x.title, x.title, a?.title)).join('')}</select>`)}</div>`;
+    o += `<h4>${srmEsc(t('rule_when'))}</h4><div class="cbox" id="cond-conditions"></div>`;
+    o += `<h4>${srmEsc(t('rule_until'))}</h4><div class="cbox" id="cond-end_conditions"></div><span class="hint">${srmEsc(t('rule_until_hint'))}</span>`;
+    o += `<h4>${srmEsc(t('rule_change'))}</h4><div class="row2">
+      ${field(t('rule_mode'), `<select data-r="action_mode" data-re>${opt('', t('rule_keep_mode'), d.action_mode)}${SRM_MODES[kind].map((m) => opt(m, t(`mode_${m}`), d.action_mode)).join('')}</select>`)}
+      ${field(t('rule_period'), `<select data-r="period" data-re>${opt('', t('rule_no_period'), d.period)}${(a?.periods || []).map((p, i) => opt(i + 1, `${t('period_n', { n: i + 1 })} · ${p.start}–${p.end} · ${t(`type_${p.type}`)}`, d.period)).join('')}</select>`)}</div>`;
+    if (d.period) {
+      o += `<div class="row2">${onOff
+        ? num('threshold_w', t('f_on_below_w'), 'W') + num('off_above_w', t('f_off_above_w'), 'W')
+        : num('threshold_w', t('f_threshold_w'), 'W') + num('max_opening', t('f_max_opening'), '%', 0, 100)}</div>`;
+    }
+    o += `<label class="chk"><input type="checkbox" data-r="restore" ${d.restore !== false ? 'checked' : ''}>${srmEsc(t('rule_restore'))}</label>`;
+    o += `</div><div class="dlg-foot">${this.error ? `<div class="err">${srmEsc(this.error)}</div>` : ''}
+      ${this.rule ? `<button class="btn danger" data-act="delete" ${this.saving ? 'disabled' : ''}>${srmIcon('trash-can-outline', 16)}${srmEsc(t('rule_delete'))}</button>` : ''}
+      <span class="grow"></span><button class="btn" data-act="close">${srmEsc(t('cancel'))}</button>
+      <button class="btn primary" data-act="save" ${this.saving ? 'disabled' : ''}>${srmIcon(this.saving ? 'timer-sand' : 'check', 16)}${srmEsc(t(this.saving ? 'ed_saving' : 'ed_save'))}</button></div></div>`;
+    host.innerHTML = `<div class="backdrop">${o}</div>`;
+    host.classList.add('open');
+    this._mountConditions(host, 'conditions');
+    this._mountConditions(host, 'end_conditions');
+    if (!this._bound) this._bind(host);
+  }
+
+  _mountConditions(host, key) {
+    const box = host.querySelector(`#cond-${key}`);
+    if (!box) return;
+    const t = (k, v) => this.t(k, v);
+    if (this.haReady) {
+      const el = document.createElement('ha-selector');
+      el.hass = this.hass;
+      el.selector = { condition: {} };
+      el.value = this.data[key] || [];
+      el.addEventListener('value-changed', (e) => { e.stopPropagation(); this.data[key] = e.detail.value || []; });
+      box.appendChild(el);
+      return;
+    }
+    const simple = this.json[key] == null ? srmSimpleCond(this.data[key]) : null;
+    if (simple) {
+      const ids = Object.keys(this.hass?.states || {}).sort();
+      box.innerHTML = `<div class="row2"><label class="fld"><span class="lb">${srmEsc(t('cond_entity'))}</span>
+          <input type="text" list="srm-entities" data-c="${key}" data-k="entity" value="${srmEsc(simple.entity)}" placeholder="sensor.…"></label>
+        <label class="fld"><span class="lb">&nbsp;</span><select data-c="${key}" data-k="op">${['above', 'below', 'is'].map((x) => `<option value="${x}" ${simple.op === x ? 'selected' : ''}>${srmEsc(t(`cond_${x}`))}</option>`).join('')}</select></label>
+        <label class="fld"><span class="lb">${srmEsc(t('cond_value'))}</span><input type="text" data-c="${key}" data-k="value" value="${srmEsc(simple.value ?? '')}"></label></div>
+        <datalist id="srm-entities">${ids.map((id) => `<option value="${srmEsc(id)}">${srmEsc(srmEntityName(this.hass, id))}</option>`).join('')}</datalist>`;
+      box._simple = simple;
+      return;
+    }
+    const text = this.json[key] ?? JSON.stringify(this.data[key] || [], null, 2);
+    box.innerHTML = `<span class="hint">${srmEsc(t('cond_json_hint'))}</span><textarea data-json="${key}">${srmEsc(text)}</textarea>`;
+  }
+
+  _bind(host) {
+    this._bound = true;
+    host.addEventListener('change', (e) => this._onChange(e));
+    host.addEventListener('input', (e) => { if (e.target.dataset.json || e.target.dataset.c) this._onChange(e); });
+    host.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]');
+      if (!b || b.disabled) return;
+      if (b.dataset.act === 'close') this.close();
+      if (b.dataset.act === 'save') this.save();
+      if (b.dataset.act === 'delete') { this.close(); this.panel._deleteRule(this.rule.id); }
+    });
+    host.addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.tagName !== 'TEXTAREA') this.close(); });
+  }
+
+  _onChange(e) {
+    const el = e.target;
+    const d = this.data;
+    if (el.dataset.json) {
+      const key = el.dataset.json;
+      this.json[key] = el.value;
+      try { const v = JSON.parse(el.value || '[]'); d[key] = Array.isArray(v) ? v : [v]; this.error = ''; } catch (_e) { this.error = this.t('cond_json_bad'); }
+      return;
+    }
+    if (el.dataset.c) {
+      const box = el.closest('.cbox');
+      box._simple[el.dataset.k] = el.value;
+      d[el.dataset.c] = srmFromSimple(box._simple);
+      return;
+    }
+    const key = el.dataset.r;
+    if (!key) return;
+    if (key === 'restore') d.restore = el.checked;
+    else if (['threshold_w', 'max_opening', 'off_above_w', 'period'].includes(key)) d[key] = el.value === '' ? null : Number(el.value);
+    else d[key] = el.value;
+    if (key === 'action') { d.period = null; d.action_mode = null; }
+    // Only the thresholds that fit the mode are kept.
+    const onOff = (d.action_mode || this.action?.mode) === 'on_off';
+    if (onOff) d.max_opening = null; else d.off_above_w = null;
+    if (!d.period) { d.threshold_w = null; d.max_opening = null; d.off_above_w = null; }
+    if (el.hasAttribute('data-re')) this.render();
+  }
+
+  close() {
+    const host = this.panel.shadowRoot.getElementById('overlay');
+    if (host) { host.innerHTML = ''; host.classList.remove('open'); }
+    this.panel._editor = null;
+  }
+
+  async save() {
+    if (this.error === this.t('cond_json_bad')) { this.render(); return; }
+    this.saving = true;
+    this.error = '';
+    this.render();
+    const msg = { type: 'solar_router_manager/save_rule', entry_id: this.snap.entry_id, rule: this.data };
+    if (this.rule) msg.rule_id = this.rule.id;
+    try {
+      await this.hass.callWS(msg);
+      this.close();
+      this.panel._toast(this.t('toast_rule_saved'));
+    } catch (err) {
+      this.saving = false;
+      this.error = srmErrorText(this.hass, err, this.snap.config.actions);
+      this.render();
+    }
   }
 }
 

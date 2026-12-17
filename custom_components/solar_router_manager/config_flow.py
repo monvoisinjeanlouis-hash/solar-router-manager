@@ -16,7 +16,6 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_HOST, CONF_PORT, CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.selector import (
@@ -46,7 +45,7 @@ from .const import (
     ROUTER_F1ATB,
 )
 from .routers.f1atb import RELAY_MODES, TRIAC_MODES, F1atbClient, F1atbError, F1atbUnsupported
-from .routers.f1atb_write import F1atbInvalid, change_action
+from .routers.f1atb_write import F1atbInvalid
 from .rules import (
     CONF_ACTION,
     CONF_ACTION_MODE,
@@ -56,10 +55,8 @@ from .rules import (
     CONF_PERIOD,
     CONF_RESTORE,
     SUBENTRY_RULE,
-    VALUE_KEYS,
-    async_validate_conditions,
-    find_action,
-    rule_change,
+    async_validate_rule,
+    clean_rule,
 )
 
 MODE_SELECTOR = SelectSelector(
@@ -178,9 +175,14 @@ class RuleSubentryFlow(ConfigSubentryFlow):
         titles = [str(a.get("Titre") or f"Action {i}") for i, a in enumerate(raw_actions)]
         errors: dict[str, str] = {}
         if user_input is not None:
-            data = {k: v for k, v in user_input.items() if v not in (None, "", [])}
-            errors = await self._async_validate(data, raw_actions)
-            if not errors:
+            data = clean_rule(user_input)
+            try:
+                problem = await async_validate_rule(self.hass, data, raw_actions)
+            except F1atbInvalid as err:
+                problem = ("base", err.code)
+            if problem:
+                errors = {problem[0]: problem[1]}
+            else:
                 title = data.pop(CONF_NAME)
                 if step_id == "user":
                     return self.async_create_entry(title=title, data=data)
@@ -206,26 +208,3 @@ class RuleSubentryFlow(ConfigSubentryFlow):
         })
         return self.async_show_form(step_id=step_id, errors=errors,
                                     data_schema=self.add_suggested_values_to_schema(schema, user_input or {}))
-
-    async def _async_validate(self, data: dict[str, Any], raw_actions: list[dict[str, Any]]) -> dict[str, str]:
-        index = find_action(raw_actions, data.get(CONF_ACTION, ""))
-        if index is None:
-            return {CONF_ACTION: "action_unknown"}
-        for key in (CONF_CONDITIONS, CONF_END_CONDITIONS):
-            if key in data:
-                try:
-                    await async_validate_conditions(self.hass, data[key])
-                except (HomeAssistantError, vol.Invalid):
-                    return {key: "invalid_conditions"}
-        change = rule_change(data)
-        if not change:
-            return {"base": "nothing_to_change"}
-        if "period" in change and not change["values"]:
-            return {"base": "no_threshold"}
-        if "period" not in change and any(k in data for k in VALUE_KEYS):
-            return {CONF_PERIOD: "period_missing"}
-        try:
-            change_action(raw_actions, index, **change)
-        except F1atbInvalid as err:
-            return {"base": err.code}
-        return {}

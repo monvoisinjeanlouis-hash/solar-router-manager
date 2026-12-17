@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 from collections.abc import Awaitable, Callable
+from types import MappingProxyType
 from typing import Any
 
 import voluptuous as vol
 from homeassistant.components import websocket_api
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntryState, ConfigSubentry
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
@@ -18,6 +19,7 @@ from .const import DOMAIN
 from .coordinator import SolarRouterConfigEntry, SolarRouterCoordinator
 from .routers.f1atb import F1atbError
 from .routers.f1atb_write import F1atbInvalid, gpio_pins
+from .rules import CONF_NAME, SUBENTRY_RULE, async_validate_rule, clean_rule
 
 #: Sent once an entry is set up (again): live subscriptions move to the new coordinator.
 SIGNAL_READY = f"{DOMAIN}_ready_{{}}"
@@ -25,7 +27,8 @@ SIGNAL_READY = f"{DOMAIN}_ready_{{}}"
 
 @callback
 def async_register_websocket(hass: HomeAssistant) -> None:
-    for command in (ws_routers, ws_subscribe, ws_refresh, ws_command, ws_save_actions, ws_undo_actions):
+    for command in (ws_routers, ws_subscribe, ws_refresh, ws_command, ws_save_actions, ws_undo_actions,
+                    ws_save_rule, ws_delete_rule):
         websocket_api.async_register_command(hass, command)
 
 
@@ -191,3 +194,51 @@ async def ws_save_actions(hass: HomeAssistant, connection: websocket_api.ActiveC
 async def ws_undo_actions(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Put back the actions as they were before the last change."""
     await _run(connection, msg, lambda c: c.async_undo(), hass)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/save_rule",
+    vol.Optional("entry_id"): str,
+    vol.Optional("rule_id"): str,
+    vol.Required("rule"): dict,
+})
+@websocket_api.async_response
+async def ws_save_rule(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Create a rule, or change one (``rule_id``): the same subentry as "Add a rule" on the integration's page."""
+    async def job(c: SolarRouterCoordinator) -> dict[str, str]:
+        entry = c.config_entry
+        data = clean_rule(msg["rule"])
+        if problem := await async_validate_rule(hass, data, c.raw_config.get("Actions") or []):
+            raise F1atbInvalid(problem[1], input=problem[0])
+        title = str(data.pop(CONF_NAME)).strip()
+        if rule_id := msg.get("rule_id"):
+            sub = entry.subentries.get(rule_id)
+            if sub is None or sub.subentry_type != SUBENTRY_RULE:
+                raise F1atbInvalid("rule_unknown")
+            hass.config_entries.async_update_subentry(entry, sub, title=title, data=data)
+            return {"rule_id": rule_id}
+        sub = ConfigSubentry(data=MappingProxyType(data), subentry_type=SUBENTRY_RULE, title=title, unique_id=None)
+        hass.config_entries.async_add_subentry(entry, sub)
+        return {"rule_id": sub.subentry_id}
+
+    await _run(connection, msg, job, hass)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/delete_rule",
+    vol.Optional("entry_id"): str,
+    vol.Required("rule_id"): str,
+})
+@websocket_api.async_response
+async def ws_delete_rule(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Remove a rule; if it was active, the action's own settings are put back."""
+    async def job(c: SolarRouterCoordinator) -> None:
+        entry = c.config_entry
+        sub = entry.subentries.get(msg["rule_id"])
+        if sub is None or sub.subentry_type != SUBENTRY_RULE:
+            raise F1atbInvalid("rule_unknown")
+        hass.config_entries.async_remove_subentry(entry, sub.subentry_id)
+
+    await _run(connection, msg, job, hass)

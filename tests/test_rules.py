@@ -14,7 +14,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.solar_router_manager.const import DOMAIN
 
-from .test_write import HOST, FakeRouter
+from .test_write import HOST, FakeRouter, _ws
 
 SOC = "sensor.battery_soc"
 START = [{"condition": "numeric_state", "entity_id": SOC, "above": 94}]
@@ -175,3 +175,63 @@ async def test_rule_subentry_flow(hass: HomeAssistant, aioclient_mock) -> None:
     assert _heater(router) == (5, -100, 50)
     rules = hass.config_entries.async_get_entry(entry.entry_id).runtime_data.rules.summary()
     assert [(r["name"], r["active"]) for r in rules] == [("Batterie pleine", True)]
+
+
+async def test_rules_from_the_panel(hass: HomeAssistant, aioclient_mock, hass_ws_client) -> None:
+    router = FakeRouter(aioclient_mock)
+    await _soc(hass, 50)
+    entry = await _setup(hass, [])
+    client = await hass_ws_client(hass)
+
+    rule = {"name": "Batterie pleine", "action": "Chauffe-eau", "conditions": START, "end_conditions": END,
+            "action_mode": "half", "period": 2, "threshold_w": -100, "max_opening": 50, "off_above_w": None,
+            "restore": True}
+    answer = await _ws(client, {"type": f"{DOMAIN}/save_rule", "rule": {**rule, "name": " "}})
+    assert answer["error"]["code"] == "name_required"
+    answer = await _ws(client, {"type": f"{DOMAIN}/save_rule", "rule": {**rule, "action_mode": "on_off"}})
+    assert answer["error"]["code"] == "mode_invalid"
+    answer = await _ws(client, {"type": f"{DOMAIN}/save_rule", "rule": {**rule, "max_opening": 150}})
+    assert answer["error"]["code"] == "value_range"
+    answer = await _ws(client, {"type": f"{DOMAIN}/save_rule", "rule": {**rule, "conditions": [{"condition": "x"}]}})
+    assert answer["error"]["code"] == "invalid_conditions"
+
+    answer = await _ws(client, {"type": f"{DOMAIN}/save_rule", "rule": rule})
+    assert answer["success"]
+    rule_id = answer["result"]["rule_id"]
+    await hass.async_block_till_done()
+    sub = entry.subentries[rule_id]
+    assert sub.title == "Batterie pleine" and "off_above_w" not in sub.data and "name" not in sub.data
+
+    # The snapshot carries the rule, with what the editor needs.
+    await _soc(hass, 97)
+    assert _heater(router) == (5, -100, 50)
+    client.id += 1
+    await client.send_json({"id": client.id, "type": f"{DOMAIN}/subscribe"})
+    while (msg := await client.receive_json())["type"] != "event":
+        assert msg.get("success", True), msg
+    [shown] = msg["event"]["rules"]
+    assert shown["id"] == rule_id and shown["active"] and shown["data"]["max_opening"] == 50
+
+    answer = await _ws(client, {"type": f"{DOMAIN}/save_rule", "rule_id": rule_id,
+                                "rule": {**rule, "name": "Batterie à fond", "max_opening": 30}})
+    assert answer["success"]
+    await hass.async_block_till_done()
+    assert entry.subentries[rule_id].title == "Batterie à fond"
+    assert len(entry.subentries) == 1
+
+    answer = await _ws(client, {"type": f"{DOMAIN}/delete_rule", "rule_id": rule_id})
+    assert answer["success"]
+    await hass.async_block_till_done()
+    assert entry.subentries == {}
+    assert _heater(router) == (1, 0, 100)
+    answer = await _ws(client, {"type": f"{DOMAIN}/delete_rule", "rule_id": rule_id})
+    assert answer["error"]["code"] == "rule_unknown"
+
+
+async def test_rules_need_admin(hass: HomeAssistant, aioclient_mock, hass_ws_client,
+                                hass_read_only_access_token) -> None:
+    FakeRouter(aioclient_mock)
+    await _setup(hass, [])
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+    answer = await _ws(client, {"type": f"{DOMAIN}/save_rule", "rule": {"name": "x"}})
+    assert answer["error"]["code"] == "unauthorized"
