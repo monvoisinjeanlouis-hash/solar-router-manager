@@ -9,6 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.typing import ConfigType
 
 from .const import (
@@ -28,7 +29,8 @@ from .const import (
 )
 from .coordinator import SolarRouterConfigEntry, SolarRouterCoordinator
 from .routers.f1atb import F1atbClient
-from .websocket import async_register_websocket
+from .services import async_register_services
+from .websocket import SIGNAL_READY, async_register_websocket
 
 PLATFORMS: list[Platform] = [Platform.SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -40,6 +42,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     # Loaded on every dashboard so the Lovelace card works without adding a resource by hand.
     frontend.add_extra_js_url(hass, FRONTEND_JS)
     async_register_websocket(hass)
+    async_register_services(hass)
     return True
 
 
@@ -50,6 +53,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SolarRouterConfigEntry) 
         hass, entry, client, mode, entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
     )
     entry.async_on_unload(coordinator.async_stop_mqtt)
+    await coordinator.async_load_backup()
     await coordinator.async_config_entry_first_refresh()
     if mode == MODE_MQTT:
         await coordinator.async_start_mqtt()
@@ -60,6 +64,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: SolarRouterConfigEntry) 
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     await _async_update_panel(hass)
+    # An open panel follows the entry across reloads (e.g. after the actions changed).
+    async_dispatcher_send(hass, SIGNAL_READY.format(entry.entry_id))
     return True
 
 

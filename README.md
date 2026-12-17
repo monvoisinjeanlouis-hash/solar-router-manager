@@ -2,8 +2,9 @@
 
 Intégration Home Assistant pour les routeurs solaires **F1ATB** (RMS sur ESP32, firmware officiel **17.x**, testé sur le format de la 17.16). Elle lit le routeur en local, sans cloud ni modification du firmware, et ajoute :
 
-- un **panneau latéral** « Routeur solaire » : vue d'ensemble en direct, planning 24 h de chaque action, et toute la configuration du routeur ;
+- un **panneau latéral** « Routeur solaire » : vue d'ensemble en direct, planning 24 h de chaque action, toute la configuration du routeur, et (administrateurs) les **ordres** et l'**édition des actions** ;
 - une **carte Lovelace** `solar-router-manager-card` : mêmes informations en plus compact ;
+- des **services** pour piloter les actions depuis vos automatisations ;
 - des **capteurs** : puissance réseau, énergies soutirée/injectée (jour et total), seconde sonde, températures, ouverture et heures équivalentes de chaque action, tarif, signal Wi-Fi, durée de fonctionnement.
 
 ## Installation
@@ -53,7 +54,19 @@ Le serveur web de l'ESP32 traite les requêtes une par une, et l'intégration ne
 
 Avec l'intervalle par défaut, le mode HTTP envoie environ 12 requêtes par minute. À titre de comparaison, la page d'accueil du routeur ouverte dans un navigateur en envoie environ 47. En mode MQTT, il n'y a qu'une requête toutes les 30 minutes.
 
-L'intégration ne fait que lire : elle n'envoie aucun ordre au routeur.
+## Ordres et modification des actions
+
+Réservé aux administrateurs de Home Assistant, dans l'onglet **Actions** du panneau :
+
+- **Forcer On / Forcer Off** pendant 30 min à 8 h, et **Auto** pour annuler un forçage ;
+- **Modifier** une action, ou **Ajouter une action** (10 au maximum) : titre, mode, sortie (GPIO local ou ordre HTTP distant), temporisation, régulation PID, et jusqu'à 8 périodes sur 24 h avec leurs seuils et leurs conditions (température, autre action et tarif, ces deux premières en paramétrage Expert) ;
+- **Annuler la dernière modification** : remet les actions telles qu'elles étaient avant le dernier enregistrement.
+
+Les mêmes ordres existent en services : `solar_router_manager.force_action`, `solar_router_manager.set_action_mode` et `solar_router_manager.set_action_threshold`.
+
+**Transport des ordres.** Si le routeur est abonné à MQTT (case « Souscrire » cochée dans sa page MQTT), les forçages, changements de mode et changements de seuils partent par MQTT sur le topic `<nom d'appareil>/<titre de l'action>`, sans `retain`. Le routeur enregistre lui-même les changements de mode et de seuils. Sinon, les forçages utilisent `/ForceAction` en HTTP. Le panneau indique pour chaque action le transport utilisé (« ordres par MQTT » ou « ordres par HTTP »).
+
+**Écriture de la configuration.** Le reste des modifications (titre, sortie, périodes, conditions, ajout et suppression d'actions) passe par `/ParaNew`, comme la page Paramètres du routeur. Le firmware y remplace *tous* les paramètres, Wi-Fi compris. L'intégration relit donc `parametres.json` juste avant l'écriture, ne change que les actions, puis relit le résultat pour vérifier qu'il a bien été enregistré. Les mots de passe restent en mémoire le temps de l'écriture et ne sont jamais stockés. Les actions précédentes sont gardées dans le stockage de Home Assistant pour permettre l'annulation.
 
 > **Sécurité.** Sur le firmware F1ATB, `/ParaFixe` est servi **sans authentification** et contient les mots de passe Wi-Fi, MQTT et Enphase. L'intégration ne les recopie jamais : ni dans les entités, ni dans le panneau, ni dans les diagnostics. En revanche, toute machine de votre réseau peut les lire directement sur le routeur.
 

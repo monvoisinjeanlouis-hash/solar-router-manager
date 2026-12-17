@@ -106,6 +106,114 @@
         "http": "HTTP (interrogation du routeur)",
         "mqtt": "MQTT (écoute des publications du routeur)"
       }
+    },
+    "force_state": {
+      "options": {
+        "on": "On",
+        "off": "Off",
+        "auto": "Automatique"
+      }
+    },
+    "action_mode": {
+      "options": {
+        "inactive": "Inactif",
+        "phase": "Découpe sinus (triac)",
+        "on_off": "On/Off (relais)",
+        "half": "Demi-sinus",
+        "multi": "Multi-sinus",
+        "burst": "Train de sinus",
+        "pwm": "PWM (relais)"
+      }
+    }
+  },
+  "services": {
+    "force_action": {
+      "name": "Forcer une action",
+      "description": "Force une action du routeur sur On ou Off pendant un temps, ou la remet en automatique. Envoyé par MQTT si le routeur l'écoute, sinon en HTTP.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Routeur",
+          "description": "Le routeur solaire."
+        },
+        "action": {
+          "name": "Action",
+          "description": "Titre de l'action (comme dans le routeur) ou son numéro (0 = triac)."
+        },
+        "state": {
+          "name": "État",
+          "description": "On, Off, ou retour en automatique."
+        },
+        "duration": {
+          "name": "Durée",
+          "description": "Durée du forçage, en minutes."
+        }
+      }
+    },
+    "set_action_mode": {
+      "name": "Changer le mode d'une action",
+      "description": "Change le mode de régulation d'une action. Le routeur l'enregistre.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Routeur",
+          "description": "Le routeur solaire."
+        },
+        "action": {
+          "name": "Action",
+          "description": "Titre de l'action ou son numéro."
+        },
+        "mode": {
+          "name": "Mode",
+          "description": "La découpe sinus est réservée au triac ; On/Off et PWM aux relais."
+        }
+      }
+    },
+    "set_action_threshold": {
+      "name": "Changer les seuils d'une action",
+      "description": "Change les seuils d'une période d'une action. Le routeur les enregistre.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Routeur",
+          "description": "Le routeur solaire."
+        },
+        "action": {
+          "name": "Action",
+          "description": "Titre de l'action ou son numéro."
+        },
+        "period": {
+          "name": "Période",
+          "description": "Numéro de la période dans la journée, à partir de 1."
+        },
+        "threshold_w": {
+          "name": "Seuil",
+          "description": "Seuil de puissance d'une période de routage (W)."
+        },
+        "max_opening": {
+          "name": "Ouverture maximale",
+          "description": "Ouverture maximale d'une période de routage (%)."
+        },
+        "on_below_w": {
+          "name": "On en dessous de",
+          "description": "Relais On/Off : On quand la puissance est inférieure (W)."
+        },
+        "off_above_w": {
+          "name": "Off au-dessus de",
+          "description": "Relais On/Off : Off quand la puissance est supérieure (W)."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "router_unknown": {
+      "message": "Ce routeur solaire n'est pas chargé."
+    },
+    "action_unknown": {
+      "message": "Pas d'action « {action} » sur ce routeur."
+    },
+    "invalid": {
+      "message": "Le routeur n'accepterait pas ce changement ({code})."
+    },
+    "router_error": {
+      "message": "Le routeur n'a pas pris l'ordre : {error}"
     }
   }
 }

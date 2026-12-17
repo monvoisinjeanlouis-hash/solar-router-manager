@@ -1,7 +1,9 @@
-"""Websocket API read by the panel and the card."""
+"""Websocket API read by the panel and the card; changes and orders for administrators."""
 
 from __future__ import annotations
 
+import json
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import voluptuous as vol
@@ -10,16 +12,21 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import DOMAIN
 from .coordinator import SolarRouterConfigEntry, SolarRouterCoordinator
+from .routers.f1atb import F1atbError
+from .routers.f1atb_write import F1atbInvalid, gpio_pins
+
+#: Sent once an entry is set up (again): live subscriptions move to the new coordinator.
+SIGNAL_READY = f"{DOMAIN}_ready_{{}}"
 
 
 @callback
 def async_register_websocket(hass: HomeAssistant) -> None:
-    websocket_api.async_register_command(hass, ws_routers)
-    websocket_api.async_register_command(hass, ws_subscribe)
-    websocket_api.async_register_command(hass, ws_refresh)
+    for command in (ws_routers, ws_subscribe, ws_refresh, ws_command, ws_save_actions, ws_undo_actions):
+        websocket_api.async_register_command(hass, command)
 
 
 def _entries(hass: HomeAssistant) -> list[SolarRouterConfigEntry]:
@@ -27,8 +34,7 @@ def _entries(hass: HomeAssistant) -> list[SolarRouterConfigEntry]:
 
 
 def _coordinator(hass: HomeAssistant, entry_id: str | None) -> SolarRouterCoordinator | None:
-    entries = _entries(hass)
-    for e in entries:
+    for e in _entries(hass):
         if entry_id in (None, "", e.entry_id):
             return e.runtime_data
     return None
@@ -42,13 +48,22 @@ def _payload(hass: HomeAssistant, coordinator: SolarRouterCoordinator) -> dict[s
         ent.unique_id.removeprefix(prefix): ent.entity_id
         for ent in er.async_entries_for_config_entry(registry, entry.entry_id)
     }
+    data = coordinator.data or {}
+    config = data.get("config") or {}
+    actions = config.get("actions") or []
     return {
         "entry_id": entry.entry_id,
         "title": entry.title,
         "url": coordinator.client.base_url,
         "available": coordinator.last_update_success and coordinator.online,
         "entities": entities,
-        **(coordinator.data or {}),
+        "edit": {
+            "gpio_pins": gpio_pins((config.get("router") or {}).get("board_id") or 0),
+            "can_undo": bool(coordinator.backup),
+            "backup_at": (coordinator.backup or {}).get("saved_at"),
+            "order_transport": {a["index"]: coordinator.order_transport(a["index"]) for a in actions},
+        },
+        **data,
     }
 
 
@@ -64,28 +79,113 @@ def ws_routers(hass: HomeAssistant, connection: websocket_api.ActiveConnection, 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/subscribe", vol.Optional("entry_id"): str})
 @callback
 def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """The router's snapshot now, then after every poll."""
+    """The router's snapshot now, then after every update (and across reloads of the entry)."""
     coordinator = _coordinator(hass, msg.get("entry_id"))
     if coordinator is None:
         connection.send_error(msg["id"], "not_found", "No solar router configured")
         return
+    entry_id = coordinator.config_entry.entry_id
+    listener: dict[str, Callable[[], None] | None] = {"unsub": None}
 
     @callback
     def _push() -> None:
-        connection.send_message(websocket_api.event_message(msg["id"], _payload(hass, coordinator)))
+        current = _coordinator(hass, entry_id)
+        if current is not None:
+            connection.send_message(websocket_api.event_message(msg["id"], _payload(hass, current)))
 
-    connection.subscriptions[msg["id"]] = coordinator.async_add_listener(_push)
+    @callback
+    def _attach() -> None:
+        # The coordinator only polls while someone listens: the panel is a listener while it is open.
+        if listener["unsub"]:
+            listener["unsub"]()
+        current = _coordinator(hass, entry_id)
+        listener["unsub"] = current.async_add_listener(_push) if current else None
+        _push()
+
+    unsub_ready = async_dispatcher_connect(hass, SIGNAL_READY.format(entry_id), _attach)
+
+    @callback
+    def _unsubscribe() -> None:
+        unsub_ready()
+        if listener["unsub"]:
+            listener["unsub"]()
+
+    connection.subscriptions[msg["id"]] = _unsubscribe
     connection.send_result(msg["id"])
-    _push()
+    _attach()
+
+
+async def _run(connection: websocket_api.ActiveConnection, msg: dict[str, Any],
+               job: Callable[[SolarRouterCoordinator], Awaitable[Any]], hass: HomeAssistant) -> None:
+    """Run a change and turn its errors into websocket errors the panel can translate."""
+    coordinator = _coordinator(hass, msg.get("entry_id"))
+    if coordinator is None:
+        connection.send_error(msg["id"], "not_found", "No solar router configured")
+        return
+    try:
+        result = await job(coordinator)
+    except F1atbInvalid as err:
+        connection.send_error(msg["id"], err.code, json.dumps(err.context))
+    except F1atbError as err:
+        connection.send_error(msg["id"], "router_error", str(err))
+    else:
+        connection.send_result(msg["id"], result)
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/refresh", vol.Optional("entry_id"): str})
 @websocket_api.async_response
 async def ws_refresh(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Read the router's configuration again now."""
-    coordinator = _coordinator(hass, msg.get("entry_id"))
-    if coordinator is None:
-        connection.send_error(msg["id"], "not_found", "No solar router configured")
-        return
-    await coordinator.async_refresh_config()
-    connection.send_result(msg["id"])
+    await _run(connection, msg, lambda c: c.async_refresh_config(), hass)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/command",
+    vol.Optional("entry_id"): str,
+    vol.Required("action"): vol.Coerce(int),
+    vol.Exclusive("minutes", "order"): vol.Coerce(int),
+    vol.Exclusive("mode", "order"): str,
+    vol.Exclusive("period", "order"): vol.Coerce(int),
+    vol.Optional("values"): {str: vol.Coerce(int)},
+})
+@websocket_api.async_response
+async def ws_command(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """An order to one action: forcing, mode or the thresholds of a period. Answers the transport used."""
+    index = msg["action"]
+
+    async def job(c: SolarRouterCoordinator) -> dict[str, str]:
+        if "minutes" in msg:
+            transport = await c.async_force(index, msg["minutes"])
+        elif "mode" in msg:
+            transport = await c.async_set_mode(index, msg["mode"])
+        elif "period" in msg:
+            transport = await c.async_set_thresholds(index, msg["period"], msg.get("values") or {})
+        else:
+            raise F1atbInvalid("order_missing", index)
+        return {"transport": transport}
+
+    await _run(connection, msg, job, hass)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/save_actions",
+    vol.Optional("entry_id"): str,
+    vol.Required("actions"): [dict],
+})
+@websocket_api.async_response
+async def ws_save_actions(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Replace the router's actions (validated, written over HTTP, read back)."""
+    async def job(c: SolarRouterCoordinator) -> dict[str, str]:
+        return {"transport": await c.async_save_actions(msg["actions"])}
+
+    await _run(connection, msg, job, hass)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/undo_actions", vol.Optional("entry_id"): str})
+@websocket_api.async_response
+async def ws_undo_actions(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Put back the actions as they were before the last change."""
+    await _run(connection, msg, lambda c: c.async_undo(), hass)

@@ -16,12 +16,22 @@ from typing import Any
 from homeassistant.components import mqtt
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from .const import CONFIG_REFRESH, DOMAIN, ESP32_REFRESH, MODE_HTTP, MODE_MQTT
 from .routers.f1atb import F1atbClient, F1atbError, empty_live, mqtt_topics, parse_mqtt_state
+from .routers.f1atb_write import (
+    MAX_FORCE_MINUTES,
+    F1atbInvalid,
+    actions_to_raw,
+    change_action,
+    mqtt_changes,
+    mqtt_command_topic,
+    mqtt_payload,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -57,6 +67,9 @@ class SolarRouterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._topics: tuple[str, str] | None = None
         self._unsubs: list[CALLBACK_TYPE] = []
         self._mqtt_unsubs: list[CALLBACK_TYPE] = []
+        # Previous actions, kept before every change so that it can be undone (no password inside).
+        self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.actions_backup.{entry.entry_id}")
+        self.backup: dict[str, Any] | None = None
 
     # ── Common ───────────────────────────────────────────────────────────────
 
@@ -95,6 +108,110 @@ class SolarRouterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._esp32, self._esp32_at = snap.esp32, now
         self._live, self._actions, self._live_at = snap.live, snap.actions, now
         return self._snapshot()
+
+    # ── Orders and changes ───────────────────────────────────────────────────
+
+    async def async_load_backup(self) -> None:
+        self.backup = await self._store.async_load()
+
+    def _check_index(self, index: int) -> None:
+        if not 0 <= index < len((self._config or {}).get("actions") or []):
+            raise F1atbInvalid("action_unknown", index)
+
+    def order_transport(self, index: int) -> str:
+        """``mqtt`` when the router listens to orders on MQTT (MQTT mode + "subMQTT"), else ``http``."""
+        if self.mode == MODE_MQTT and self._config and mqtt_command_topic(self._config, index):
+            is_connected = getattr(mqtt, "is_connected", None)
+            if is_connected is None or is_connected(self.hass):
+                return MODE_MQTT
+        return MODE_HTTP
+
+    async def _async_publish(self, index: int, payload: str) -> None:
+        topic = mqtt_command_topic(self._config or {}, index)
+        # Never retained: the router would apply it again at each reconnection.
+        await mqtt.async_publish(self.hass, topic, payload, qos=1, retain=False)
+        _LOGGER.debug("Order to %s: %s", topic, payload)
+
+    async def async_force(self, index: int, minutes: int) -> str:
+        """Force on (> 0) or off (< 0) for ``minutes``; 0 = back to automatic."""
+        self._check_index(index)
+        if not -MAX_FORCE_MINUTES <= minutes <= MAX_FORCE_MINUTES:
+            raise F1atbInvalid("value_range", index, field="minutes", min=-MAX_FORCE_MINUTES, max=MAX_FORCE_MINUTES)
+        transport = self.order_transport(index)
+        if transport == MODE_MQTT:
+            await self._async_publish(index, mqtt_payload(minutes=minutes))
+        else:
+            await self.client.force_action(index, minutes)
+            if self.mode == MODE_HTTP:
+                await self.async_request_refresh()
+        return transport
+
+    async def async_set_mode(self, index: int, mode: str) -> str:
+        return await self._async_order(index, mode=mode)
+
+    async def async_set_thresholds(self, index: int, period: int, values: dict[str, int]) -> str:
+        if not values:
+            raise F1atbInvalid("value_range", index, period)
+        return await self._async_order(index, period=period, values=values)
+
+    async def _async_order(self, index: int, **change: Any) -> str:
+        self._check_index(index)
+        change_action(self.raw_config.get("Actions") or [], index, **change)  # validation only
+        transport = self.order_transport(index)
+        if transport == MODE_MQTT:
+            await self._async_publish(index, mqtt_payload(**change))
+            # The router saves the change in its parameters: read them again shortly.
+            self._config_at = None
+            async_call_later(self.hass, 5, self._async_delayed_refresh)
+        else:
+            await self._async_write(lambda raw: change_action(raw.get("Actions") or [], index, **change))
+        return transport
+
+    async def _async_delayed_refresh(self, _now: datetime) -> None:
+        await self.async_refresh_config()
+
+    async def async_save_actions(self, edits: list[dict[str, Any]]) -> str:
+        """Replace the whole list of actions (create, change, remove). Answers how it was sent.
+
+        A change of modes or thresholds only goes as MQTT orders when the router listens to
+        them (no HTTP request at all); anything else is written over HTTP.
+        """
+        current = self.raw_config.get("Actions") or []
+        new = actions_to_raw(edits, self.raw_config)  # validation, before anything is sent
+        orders = mqtt_changes(current, new)
+        if orders == []:
+            return "none"
+        if orders and all(self.order_transport(i) == MODE_MQTT for i, _ in orders):
+            for index, change in orders:
+                await self._async_publish(index, mqtt_payload(**change))
+            self.backup = {"saved_at": dt_util.utcnow().isoformat(), "actions": current}
+            await self._store.async_save(self.backup)
+            self._config_at = None
+            async_call_later(self.hass, 5, self._async_delayed_refresh)
+            return MODE_MQTT
+        await self._async_write(lambda raw: actions_to_raw(edits, raw))
+        return MODE_HTTP
+
+    async def async_undo(self) -> None:
+        """Put back the actions as they were before the last change."""
+        if not self.backup:
+            raise F1atbInvalid("nothing_to_undo")
+        previous = self.backup["actions"]
+        await self._async_write(lambda _raw: previous)
+
+    async def _async_write(self, build: Any) -> None:
+        before = self._action_ids()
+        previous = await self.client.write_actions(build)
+        self.backup = {"saved_at": dt_util.utcnow().isoformat(), "actions": previous}
+        await self._store.async_save(self.backup)
+        self._config_at = None
+        await self.async_refresh()
+        # Sensors are made per action: rebuild them when the list of actions changed.
+        if self.sensors_loaded and self._action_ids() != before:
+            self.hass.config_entries.async_schedule_reload(self.config_entry.entry_id)
+
+    def _action_ids(self) -> list[tuple[int, str, bool]]:
+        return [(a["index"], a["title"], a["active"]) for a in (self._config or {}).get("actions") or []]
 
     # ── MQTT ─────────────────────────────────────────────────────────────────
 

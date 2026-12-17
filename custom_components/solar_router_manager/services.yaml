@@ -1,0 +1,86 @@
+force_action:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: solar_router_manager
+    action:
+      required: true
+      example: "Chauffe-eau"
+      selector:
+        text:
+    state:
+      required: true
+      selector:
+        select:
+          translation_key: force_state
+          options: ["on", "off", "auto"]
+    duration:
+      default: 60
+      selector:
+        number:
+          min: 1
+          max: 1440
+          unit_of_measurement: min
+set_action_mode:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: solar_router_manager
+    action:
+      required: true
+      selector:
+        text:
+    mode:
+      required: true
+      selector:
+        select:
+          translation_key: action_mode
+          options: ["inactive", "phase", "on_off", "half", "multi", "burst", "pwm"]
+set_action_threshold:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: solar_router_manager
+    action:
+      required: true
+      selector:
+        text:
+    period:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 8
+    threshold_w:
+      selector:
+        number:
+          min: -32000
+          max: 32000
+          unit_of_measurement: W
+          mode: box
+    max_opening:
+      selector:
+        number:
+          min: 0
+          max: 100
+          unit_of_measurement: "%"
+    on_below_w:
+      selector:
+        number:
+          min: -32000
+          max: 32000
+          unit_of_measurement: W
+          mode: box
+    off_above_w:
+      selector:
+        number:
+          min: -32000
+          max: 32000
+          unit_of_measurement: W
+          mode: box

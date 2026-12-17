@@ -22,6 +22,7 @@ from homeassistant.const import (
     UnitOfTime,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, DeviceInfo, format_mac
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -117,6 +118,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: SolarRouterConfigEntry,
             entities.append(ActionOpeningSensor(coordinator, action["index"], action["title"]))
             entities.append(ActionHoursSensor(coordinator, action["index"], action["title"]))
     async_add_entities(entities)
+    # Entities of actions or sensors that no longer exist in the router (actions removed or renumbered).
+    registry = er.async_get(hass)
+    current = {e.unique_id for e in entities}
+    for ent in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if ent.domain == "sensor" and ent.unique_id not in current:
+            registry.async_remove(ent.entity_id)
 
 
 class RouterEntity(CoordinatorEntity[SolarRouterCoordinator]):

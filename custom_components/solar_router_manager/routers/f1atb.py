@@ -524,6 +524,8 @@ class F1atbClient:
         self._timeout = aiohttp.ClientTimeout(total=timeout)
         # The ESP32 web server handles one request at a time: never send two at once.
         self._lock = asyncio.Lock()
+        # One configuration change at a time (read, write, check back).
+        self._write_lock = asyncio.Lock()
 
     @property
     def base_url(self) -> str:
@@ -539,6 +541,51 @@ class F1atbClient:
             except (aiohttp.ClientError, TimeoutError) as err:
                 raise F1atbError(f"{path}: {err}") from err
         return raw.decode("utf-8", errors="replace")
+
+    async def _post_json(self, path: str, body: str) -> str:
+        async with self._lock:
+            try:
+                async with self._session.post(f"{self._base}{path}", data=body.encode("utf-8"),
+                                              headers={"Content-Type": "application/json"},
+                                              timeout=self._timeout) as resp:
+                    if resp.status != 200:
+                        raise F1atbError(f"{path}: HTTP {resp.status}")
+                    raw = await resp.read()
+            except (aiohttp.ClientError, TimeoutError) as err:
+                # Never put the body in the message: it holds the router's passwords.
+                raise F1atbError(f"{path}: {type(err).__name__}") from err
+        return raw.decode("utf-8", errors="replace")
+
+    async def force_action(self, index: int, minutes: int) -> None:
+        """Force an action on (> 0) or off (< 0) for ``minutes``, 0 = back to automatic (``/ForceAction``)."""
+        await self._get(f"/ForceAction?NumAction={int(index)}&Force={int(minutes)}")
+
+    async def write_actions(self, build: Any) -> list[dict[str, Any]]:
+        """Replace the router's actions, keeping every other parameter as it is now.
+
+        ``build(raw)`` returns the new ``Actions`` array from the current ``parametres.json``.
+        As the router's Actions page does, the whole configuration is POSTed to ``/ParaNew``
+        (the router rewrites all its parameters from it, Wi-Fi included): it is read again
+        right before, so nothing but the actions changes, and read back after to check.
+        The passwords it holds stay in this function. Returns the previous ``Actions``.
+        """
+        from .f1atb_write import same_actions  # f1atb_write imports this module: import here
+
+        async with self._write_lock:
+            raw = await self.raw_config()
+            for key in ("ssid", "password", "Source", "VersionStocke"):
+                if key not in raw:  # never write back a truncated configuration
+                    raise F1atbError(f"/ParaFixe: '{key}' missing, nothing written")
+            previous = raw.get("Actions") or []
+            actions = build(raw)
+            new = {**raw, "Actions": actions, "NbActions": len(actions)}
+            answer = await self._post_json("/ParaNew", json.dumps(new, ensure_ascii=False, separators=(",", ":")))
+            if "ok" not in answer:
+                raise F1atbError("/ParaNew: unexpected answer")
+            stored = (await self.raw_config()).get("Actions") or []
+            if not same_actions(actions, stored):
+                raise F1atbError("the router did not save the actions as sent")
+            return previous
 
     async def raw_config(self) -> dict[str, Any]:
         text = await self._get("/ParaFixe")

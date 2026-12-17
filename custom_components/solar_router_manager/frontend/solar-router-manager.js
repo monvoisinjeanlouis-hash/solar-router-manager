@@ -1,7 +1,7 @@
 // Solar Router Manager — sidebar panel and Lovelace card for F1ATB solar routers.
 // One vanilla script, no dependency: it only renders the snapshot pushed by the integration
 // (websocket `solar_router_manager/subscribe`).
-const SRM_VERSION = '0.1.1';
+const SRM_VERSION = '0.2.0';
 
 // Material Design Icons paths (Apache-2.0), inlined so the file has no dependency.
 const SRM_ICONS = {
@@ -25,6 +25,11 @@ const SRM_ICONS = {
   'minus': 'M19,13H5V11H19V13Z',
   'alert-outline': 'M12,2L1,21H23M12,6L19.53,19H4.47M11,10V14H13V10M11,16V18H13V16',
   'solar-panel': 'M4,2H20A2,2 0 0,1 22,4V14A2,2 0 0,1 20,16H15V20H18V22H13V16H11V22H6V20H9V16H4A2,2 0 0,1 2,14V4A2,2 0 0,1 4,2M4,4V8H11V4H4M4,14H11V10H4V14M20,14V10H13V14H20M20,4H13V8H20V4Z',
+  'plus': 'M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z',
+  'trash-can-outline': 'M9,3V4H4V6H5V19A2,2 0 0,0 7,21H17A2,2 0 0,0 19,19V6H20V4H15V3H9M7,6H17V19H7V6M9,8V17H11V8H9M13,8V17H15V8H13Z',
+  'pencil-outline': 'M14.06,9L15,9.94L5.92,19H5V18.08L14.06,9M17.66,3C17.41,3 17.15,3.1 16.96,3.29L15.13,5.12L18.88,8.87L20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18.17,3.09 17.92,3 17.66,3M14.06,6.19L3,17.25V21H6.75L17.81,9.94L14.06,6.19Z',
+  'undo': 'M12.5,8C9.85,8 7.45,9 5.6,10.6L2,7V16H11L7.38,12.38C8.77,11.22 10.54,10.5 12.5,10.5C16.04,10.5 19.05,12.81 20.1,16L22.47,15.22C21.08,11.03 17.15,8 12.5,8Z',
+  'power': 'M16.56,5.44L15.11,6.89C16.84,7.94 18,9.83 18,12A6,6 0 0,1 12,18A6,6 0 0,1 6,12C6,9.83 7.16,7.94 8.88,6.88L7.44,5.44C5.36,6.88 4,9.28 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12C20,9.28 18.64,6.88 16.56,5.44M13,3H11V13H13',
   'calendar-month': 'M9,10V12H7V10H9M13,10V12H11V10H13M17,10V12H15V10H17M19,3A2,2 0 0,1 21,5V19A2,2 0 0,1 19,21H5C3.89,21 3,20.1 3,19V5A2,2 0 0,1 5,3H6V1H8V3H16V1H18V3H19M19,19V8H5V19H19M9,14V16H7V14H9M13,14V16H11V14H13M17,14V16H15V14H17Z',
 };
 
@@ -94,6 +99,39 @@ const SRM_I18N = {
     // card editor
     data_source: 'Live data', last_measure: 'Last measure',
     ed_router: 'Router', ed_sections: 'Sections', ed_live: 'Live values', ed_actions: 'Actions', ed_settings: 'Configuration summary',
+    // orders and editor
+    ctl_for: 'for', ctl_on: 'Force on', ctl_off: 'Force off', ctl_auto: 'Auto', ctl_edit: 'Edit', min: 'min',
+    via_mqtt: 'orders by MQTT', via_http: 'orders by HTTP', add_action: 'Add an action', undo: 'Undo the last change',
+    confirm_undo: 'Put the actions back as they were before the change of {t}?', toast_undone: 'Previous actions restored',
+    toast_order_mqtt: 'Order sent by MQTT', toast_order_http: 'Order sent to the router (HTTP)',
+    toast_nothing: 'Nothing changed', toast_saved_mqtt: 'Changes sent by MQTT', toast_saved_http: 'Actions saved in the router',
+    confirm_save: 'Write these actions to the router? The previous ones are kept so you can undo.',
+    confirm_delete: 'Delete this action from the router? You can undo it afterwards.',
+    cancel: 'Cancel', ed_new_action: 'New action', ed_edit_action: 'Edit « {name} »', f_title: 'Title',
+    ed_output_type: 'Command', ed_output_gpio: 'Local output (GPIO)', ed_output_remote: 'Remote order (HTTP)',
+    ed_host: 'Host', ed_order_on: 'On order', ed_order_off: 'Off order', ed_level: 'Level when on',
+    ed_level_high: 'On = 1 (high)', ed_level_low: 'On = 0 (low)', f_repeat_s: 'Repeat', f_delay_s: 'Delay',
+    ed_repeat_hint: 'Period of repetition of the order, 0 = none.', ed_delay_hint: 'Time between two changes, against oscillations.',
+    f_force_opening: 'Opening when forced', ed_pid_on: 'PID on (otherwise integral only)',
+    f_on_opening: 'Opening', f_on_below_w: 'On if Pw <', f_off_above_w: 'Off if Pw >', f_threshold_w: 'Threshold Pw', f_max_opening: 'Max opening',
+    ed_conditions: 'Conditions', ed_cond_temp: 'Temperature', ed_cond_action: 'Other action', ed_opened_min: 'opened ≥',
+    ed_opened_max: 'opened ≤', ed_off_below: 'off if ≤', ed_on_above: 'on if ≥', ed_add_period: 'Add a period',
+    ed_del_period: 'Delete this period', ed_delete: 'Delete the action', ed_save: 'Save', ed_saving: 'Saving…', period_n: 'Period {n}',
+    f_kp: 'Kp', f_ki: 'Ki', f_kd: 'Kd', f_port: 'Port', f_end: 'end', f_hours_min: 'opened ≥', f_hours_max: 'opened ≤',
+    f_off_below: 'off if ≤', f_on_above: 'on if ≥', f_t_min: 'T ≥', f_t_max: 'T ≤',
+    err_actions_count: 'At most {max} actions.', err_triac_first: 'The triac action must stay first.',
+    err_title_required: 'A title is required.', err_title_too_long: 'The title is limited to {max} characters.',
+    err_title_duplicate: 'Another action has the same title.', err_mode_invalid: 'This mode is not available for this action.',
+    err_gpio_invalid: 'GPIO {gpio} cannot be used on this board.', err_gpio_duplicate: 'GPIO {gpio} is already used by « {other} ».',
+    err_host_required: 'The host of the remote order is required.', err_order_invalid: 'The orders must not contain line breaks or separators.',
+    err_output_required: 'Choose an output.', err_periods_count: 'From 1 to {max} periods.',
+    err_period_order: 'Each period must end after the previous one.', err_time_invalid: 'Invalid time ({field}).',
+    err_period_type: 'Invalid period type.', err_value_range: '{field} must be between {min} and {max}.',
+    err_thresholds_order: 'The "on" threshold must be lower than the "off" one.', err_condition_temperature: 'Unknown temperature sensor.',
+    err_condition_action: 'An action cannot depend on itself.', err_tariffs_invalid: 'Unknown tariff.', err_tariffs_empty: 'Tick at least one tariff.',
+    err_action_unknown: 'Unknown action.', err_period_unknown: 'Unknown period.', err_order_missing: 'No order given.',
+    err_router_error: 'The router refused or did not answer: {message}', err_not_found: 'Router not found.',
+    err_unauthorized: 'Only administrators can change the router.',
   },
   fr: {
     router: 'Routeur solaire', loading: 'Chargement…', no_router: 'Aucun routeur solaire configuré. Ajoutez-en un dans Paramètres → Appareils et services.',
@@ -127,6 +165,38 @@ const SRM_I18N = {
     temp_mqtt: 'MQTT', offset: 'décalage', tariff: 'Tarif', day: 'j', yes: 'Oui', no: 'Non', none: '—', disabled: 'Désactivé',
     data_source: 'Données en direct', last_measure: 'Dernière mesure',
     ed_router: 'Routeur', ed_sections: 'Sections', ed_live: 'Valeurs en direct', ed_actions: 'Actions', ed_settings: 'Résumé de la configuration',
+    ctl_for: 'pendant', ctl_on: 'Forcer On', ctl_off: 'Forcer Off', ctl_auto: 'Auto', ctl_edit: 'Modifier', min: 'min',
+    via_mqtt: 'ordres par MQTT', via_http: 'ordres par HTTP', add_action: 'Ajouter une action', undo: 'Annuler la dernière modification',
+    confirm_undo: 'Remettre les actions telles qu’elles étaient avant la modification de {t} ?', toast_undone: 'Actions précédentes restaurées',
+    toast_order_mqtt: 'Ordre envoyé par MQTT', toast_order_http: 'Ordre envoyé au routeur (HTTP)',
+    toast_nothing: 'Aucun changement', toast_saved_mqtt: 'Modifications envoyées par MQTT', toast_saved_http: 'Actions enregistrées dans le routeur',
+    confirm_save: 'Écrire ces actions dans le routeur ? Les précédentes sont conservées pour pouvoir annuler.',
+    confirm_delete: 'Supprimer cette action du routeur ? Vous pourrez annuler ensuite.',
+    cancel: 'Annuler', ed_new_action: 'Nouvelle action', ed_edit_action: 'Modifier « {name} »', f_title: 'Titre',
+    ed_output_type: 'Commande', ed_output_gpio: 'Sortie locale (GPIO)', ed_output_remote: 'Ordre distant (HTTP)',
+    ed_host: 'Hôte', ed_order_on: 'Ordre On', ed_order_off: 'Ordre Off', ed_level: 'Niveau à l’état On',
+    ed_level_high: 'On = 1 (haut)', ed_level_low: 'On = 0 (bas)', f_repeat_s: 'Répétition', f_delay_s: 'Temporisation',
+    ed_repeat_hint: 'Période de répétition de l’ordre, 0 = pas de répétition.', ed_delay_hint: 'Délai entre deux changements d’état, contre les oscillations.',
+    f_force_opening: 'Ouverture si forcée', ed_pid_on: 'PID On (sinon intégral seul)',
+    f_on_opening: 'Ouverture', f_on_below_w: 'On si Pw <', f_off_above_w: 'Off si Pw >', f_threshold_w: 'Seuil Pw', f_max_opening: 'Ouverture max',
+    ed_conditions: 'Conditions', ed_cond_temp: 'Température', ed_cond_action: 'Autre action', ed_opened_min: 'ouverte ≥',
+    ed_opened_max: 'ouverte ≤', ed_off_below: 'Off si ≤', ed_on_above: 'On si ≥', ed_add_period: 'Ajouter une période',
+    ed_del_period: 'Supprimer cette période', ed_delete: 'Supprimer l’action', ed_save: 'Enregistrer', ed_saving: 'Enregistrement…', period_n: 'Période {n}',
+    f_kp: 'Kp', f_ki: 'Ki', f_kd: 'Kd', f_port: 'Port', f_end: 'fin', f_hours_min: 'ouverte ≥', f_hours_max: 'ouverte ≤',
+    f_off_below: 'Off si ≤', f_on_above: 'On si ≥', f_t_min: 'T ≥', f_t_max: 'T ≤',
+    err_actions_count: '{max} actions au maximum.', err_triac_first: 'L’action triac doit rester la première.',
+    err_title_required: 'Un titre est obligatoire.', err_title_too_long: 'Le titre est limité à {max} caractères.',
+    err_title_duplicate: 'Une autre action porte le même titre.', err_mode_invalid: 'Ce mode n’est pas possible pour cette action.',
+    err_gpio_invalid: 'Le GPIO {gpio} n’est pas utilisable sur cette carte.', err_gpio_duplicate: 'Le GPIO {gpio} est déjà utilisé par « {other} ».',
+    err_host_required: 'L’hôte de l’ordre distant est obligatoire.', err_order_invalid: 'Les ordres ne doivent contenir ni retour à la ligne ni séparateur.',
+    err_output_required: 'Choisissez une sortie.', err_periods_count: 'De 1 à {max} périodes.',
+    err_period_order: 'Chaque période doit finir après la précédente.', err_time_invalid: 'Heure invalide ({field}).',
+    err_period_type: 'Type de période invalide.', err_value_range: '{field} doit être entre {min} et {max}.',
+    err_thresholds_order: 'Le seuil « On » doit être inférieur au seuil « Off ».', err_condition_temperature: 'Sonde de température inconnue.',
+    err_condition_action: 'Une action ne peut pas dépendre d’elle-même.', err_tariffs_invalid: 'Tarif inconnu.', err_tariffs_empty: 'Cochez au moins un tarif.',
+    err_action_unknown: 'Action inconnue.', err_period_unknown: 'Période inconnue.', err_order_missing: 'Aucun ordre donné.',
+    err_router_error: 'Le routeur a refusé ou n’a pas répondu : {message}', err_not_found: 'Routeur introuvable.',
+    err_unauthorized: 'Seuls les administrateurs peuvent modifier le routeur.',
   },
 };
 
@@ -218,6 +288,50 @@ code{font-family:var(--code-font-family,monospace);font-size:12px;background:var
 .muted{color:var(--secondary-text-color);font-size:12px}
 .msgs{font-family:var(--code-font-family,monospace);font-size:11px;color:var(--secondary-text-color);display:flex;flex-direction:column;gap:2px;max-height:180px;overflow:auto}
 .empty{padding:24px;text-align:center;color:var(--secondary-text-color)}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--divider-color);background:var(--card-background-color);color:var(--primary-text-color);border-radius:16px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--secondary-background-color)}
+.btn.primary{background:${SRM_AMBER};border-color:${SRM_AMBER};color:#fff}
+.btn.danger{color:${SRM_RED};border-color:color-mix(in srgb,${SRM_RED} 45%,transparent)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn:focus-visible{outline:2px solid ${SRM_AMBER};outline-offset:2px}
+.round.plain{background:transparent;color:var(--secondary-text-color)}
+.round.sm{width:28px;height:28px}
+.ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--secondary-text-color)}
+.ctl .grow,.dlg-foot .grow{flex:1}
+.ctl select,.dlg input,.dlg select{font:inherit;font-size:13px;padding:5px 8px;border-radius:8px;border:1px solid var(--divider-color);background:var(--secondary-background-color);color:var(--primary-text-color);box-sizing:border-box;min-width:0}
+.chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px}
+#overlay .backdrop{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;z-index:10;overflow-y:auto;padding:24px 12px;box-sizing:border-box}
+.dlg{background:var(--card-background-color);color:var(--primary-text-color);border-radius:16px;width:min(760px,100%);display:flex;flex-direction:column;box-shadow:0 8px 32px rgba(0,0,0,.3)}
+.dlg-head{display:flex;align-items:center;gap:8px;padding:14px 16px 4px}
+.dlg-head h2{margin:0;font-size:18px;font-weight:500;flex:1}
+.dlg-body{padding:4px 16px 14px;display:flex;flex-direction:column;gap:10px}
+.dlg-body h4{margin:8px 0 0;font-size:12px;font-weight:500;color:var(--secondary-text-color);text-transform:uppercase;letter-spacing:.05em}
+.dlg-foot{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--divider-color);position:sticky;bottom:0;background:var(--card-background-color);border-radius:0 0 16px 16px}
+.err{flex-basis:100%;color:${SRM_RED};font-size:13px}
+.row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.row4{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.fld{display:flex;flex-direction:column;gap:3px;font-size:13px;min-width:0}
+.fld > input,.fld > select,.fld .inl{width:100%}
+.fld .inl input{flex:1}
+.lb{font-size:12px;color:var(--secondary-text-color)}
+.hint{font-size:11px;color:var(--secondary-text-color)}
+.u{font-size:12px;color:var(--secondary-text-color)}
+.inl{display:inline-flex;align-items:center;gap:4px;font-size:12px}
+.inl input[type=number]{width:76px}
+.chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer}
+.plist{display:flex;flex-direction:column;gap:8px}
+.prow{border:1px solid var(--divider-color);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:8px}
+.phead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.phead .dot{width:10px;height:10px;border-radius:3px;flex-shrink:0}
+.phead .grow{flex:1}
+.ptime{font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;gap:4px;font-size:13px}
+.pparams{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+details summary{cursor:pointer;font-size:12px;color:var(--secondary-text-color)}
+.crow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.crow > .lb{min-width:90px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(8px);background:var(--primary-text-color);color:var(--card-background-color);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;z-index:11;max-width:90vw}
+#toast.show{opacity:1;transform:translateX(-50%)}
+#toast.bad{background:${SRM_RED};color:#fff}
 `;
 
 function srmSky(dark) {
@@ -300,7 +414,7 @@ function srmActionIcon(a) {
 }
 
 // One action: header with live state, 24 h timeline, and (detailed) its periods and output.
-function srmAction(hass, snap, a, detailed) {
+function srmAction(hass, snap, a, detailed, controls = '') {
   const cfg = snap.config;
   const st = snap.actions?.actions?.[a.index];
   const col = srmActionColour(a);
@@ -312,7 +426,7 @@ function srmAction(hass, snap, a, detailed) {
   const val = !a.active ? `<span class="muted">${srmEsc(t('inactive'))}</span>` : st ? `${st.opening}<span class="muted"> %</span>` : '—';
   let o = `<div class="act"><div class="act-head"><span class="badge" style="${srmTint(col)}">${srmIcon(srmActionIcon(a), 20)}</span>
     <div style="min-width:0"><div class="act-name">${srmEsc(a.title)}</div><div class="act-sub">${srmEsc(sub.join(' · '))} ${pills}</div></div>
-    <div class="act-val">${val}</div></div>`;
+    <div class="act-val">${val}</div></div>${controls}`;
   if (a.active && st) {
     o += `<div class="meter"><span style="width:${Math.max(0, Math.min(100, st.opening))}%;background:${col}"></span></div>`;
     if (st.hours_equivalent) o += `<div class="muted">${srmEsc(t('hours_eq', { h: srmFmt(hass, st.hours_equivalent, 2) }))}</div>`;
@@ -459,7 +573,7 @@ class SrmBase extends HTMLElement {
 
 // ── Sidebar panel ────────────────────────────────────────────────────────────
 class SolarRouterManagerPanel extends SrmBase {
-  constructor() { super(); this._tab = 'overview'; this._routers = []; this._sceneShift = 130; }
+  constructor() { super(); this._tab = 'overview'; this._routers = []; this._sceneShift = 130; this._minutes = 60; }
   set narrow(v) { this._narrow = v; this._render(); }
   set panel(_v) {}
   set route(_v) {}
@@ -479,10 +593,32 @@ class SolarRouterManagerPanel extends SrmBase {
     const open = this._snap?.url ? `<a class="round" href="${srmEsc(this._snap.url)}" target="_blank" rel="noreferrer" title="${srmEsc(this._t('open_router'))}">${srmIcon('information-outline', 18)}</a>` : '';
     return `${pick}${open}<button class="round" id="refresh" title="${srmEsc(this._t('refresh'))}">${srmIcon('refresh', 18)}</button>`;
   }
+  // The page is built once: snapshots only replace #main, so the editor (#overlay) and the toast survive them.
+  _skeleton() {
+    if (this.shadowRoot.getElementById('main')) return;
+    this.shadowRoot.innerHTML = `<style>${SRM_CSS}
+      :host{height:100%;background:var(--primary-background-color)}
+      .scroll{height:100%;overflow-y:auto}
+      main{padding:12px 16px 32px;max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+      </style><div class="scroll" id="main"></div><div id="overlay"></div><div id="toast" role="status" aria-live="polite"></div>`;
+    const root = this.shadowRoot;
+    const main = root.getElementById('main');
+    main.addEventListener('click', (e) => this._onClick(e));
+    main.addEventListener('change', (e) => {
+      if (e.target.id === 'pick') this._switch(e.target.value);
+      if (e.target.id === 'minutes') this._minutes = Number(e.target.value);
+    });
+    // A snapshot arriving while a list is open would close it: render once it is left.
+    main.addEventListener('focusout', () => { if (this._pending) { this._pending = false; setTimeout(() => this._render(), 0); } });
+  }
   _render() {
     if (!this.shadowRoot) return;
+    this._skeleton();
+    const main = this.shadowRoot.getElementById('main');
+    const focused = this.shadowRoot.activeElement;
+    if (focused && focused.tagName === 'SELECT' && main.contains(focused)) { this._pending = true; return; }
     const s = this._snap;
-    const menu = this._narrow ? `<button class="round" id="menu" aria-label="menu">${srmIcon('menu', 18)}</button>` : '';
+    const menu = this._narrow ? `<button class="round" data-do="menu" aria-label="menu">${srmIcon('menu', 18)}</button>` : '';
     let body;
     if (this._error === 'not_found') body = `<div class="empty">${srmEsc(this._t('no_router'))}</div>`;
     else if (!s?.config) body = `<div class="empty">${srmEsc(this._t('loading'))}</div>`;
@@ -491,16 +627,77 @@ class SolarRouterManagerPanel extends SrmBase {
     else body = this._overviewTab(s);
     const tabs = ['overview', 'actions', 'settings'].map((k) => `<button class="tab ${this._tab === k ? 'on' : ''}" data-tab="${k}">${srmEsc(this._t(`tab_${k}`))}</button>`).join('');
     const foot = s?.config_updated ? `<div class="muted" style="text-align:center">${srmEsc(this._t('updated', { t: new Date(s.config_updated).toLocaleTimeString(this._hass?.locale?.language) }))}</div>` : '';
-    this.shadowRoot.innerHTML = `<style>${SRM_CSS}
-      :host{height:100%;background:var(--primary-background-color)}
-      .scroll{height:100%;overflow-y:auto}
-      main{padding:12px 16px 32px;max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
-      </style><div class="scroll">${this._header(menu)}<nav class="tabs">${tabs}</nav><main>${body}${foot}</main></div>`;
-    const root = this.shadowRoot;
-    root.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => { this._tab = b.dataset.tab; this._render(); }));
-    root.getElementById('menu')?.addEventListener('click', () => this.dispatchEvent(new Event('hass-toggle-menu', { bubbles: true, composed: true })));
-    root.getElementById('refresh')?.addEventListener('click', () => this._hass.callWS({ type: 'solar_router_manager/refresh', entry_id: this._entry }));
-    root.getElementById('pick')?.addEventListener('change', (e) => this._switch(e.target.value));
+    main.innerHTML = `${this._header(menu)}<nav class="tabs">${tabs}</nav><main>${body}${foot}</main>`;
+  }
+  _headerButtons() {
+    const pick = this._routers.length > 1
+      ? `<select class="pick" id="pick" aria-label="${srmEsc(this._t('ed_router'))}">${this._routers.map((r) => `<option value="${srmEsc(r.entry_id)}" ${r.entry_id === this._entry ? 'selected' : ''}>${srmEsc(r.title)}</option>`).join('')}</select>` : '';
+    const open = this._snap?.url ? `<a class="round" href="${srmEsc(this._snap.url)}" target="_blank" rel="noreferrer" title="${srmEsc(this._t('open_router'))}">${srmIcon('information-outline', 18)}</a>` : '';
+    return `${pick}${open}<button class="round" data-do="refresh" title="${srmEsc(this._t('refresh'))}">${srmIcon('refresh', 18)}</button>`;
+  }
+  _onClick(e) {
+    const tab = e.target.closest('[data-tab]');
+    if (tab) { this._tab = tab.dataset.tab; this._render(); return; }
+    const b = e.target.closest('[data-do]');
+    if (!b || b.disabled) return;
+    const pos = b.dataset.pos != null ? Number(b.dataset.pos) : null;
+    switch (b.dataset.do) {
+      case 'menu': this.dispatchEvent(new Event('hass-toggle-menu', { bubbles: true, composed: true })); break;
+      case 'refresh': this._hass.callWS({ type: 'solar_router_manager/refresh', entry_id: this._entry }); break;
+      case 'on': this._order(pos, this._minutes); break;
+      case 'off': this._order(pos, -this._minutes); break;
+      case 'auto': this._order(pos, 0); break;
+      case 'edit': this._openEditor(pos, false); break;
+      case 'add': this._openEditor(null, true); break;
+      case 'undo': this._undo(); break;
+      default: break;
+    }
+  }
+  get _admin() { return !!this._hass?.user?.is_admin; }
+  _toast(text, bad = false) {
+    const el = this.shadowRoot.getElementById('toast');
+    if (!el) return;
+    el.textContent = text;
+    el.className = `show${bad ? ' bad' : ''}`;
+    clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => { el.className = ''; }, bad ? 7000 : 3500);
+  }
+  async _order(index, minutes) {
+    try {
+      const res = await this._hass.callWS({ type: 'solar_router_manager/command', entry_id: this._entry, action: index, minutes });
+      this._toast(this._t(res?.transport === 'mqtt' ? 'toast_order_mqtt' : 'toast_order_http'));
+    } catch (err) {
+      this._toast(srmErrorText(this._hass, err, this._snap?.config?.actions), true);
+    }
+  }
+  async _undo() {
+    const at = this._snap?.edit?.backup_at;
+    const when = at ? new Date(at).toLocaleString(this._hass?.locale?.language) : '';
+    if (!window.confirm(this._t('confirm_undo', { t: when }))) return;
+    try {
+      await this._hass.callWS({ type: 'solar_router_manager/undo_actions', entry_id: this._entry });
+      this._toast(this._t('toast_undone'));
+    } catch (err) {
+      this._toast(srmErrorText(this._hass, err, this._snap?.config?.actions), true);
+    }
+  }
+  _openEditor(pos, isNew) {
+    if (!this._snap?.config || !this._admin) return;
+    this._editor = new SrmEditor(this, this._snap, pos, isNew);
+    this._editor.render();
+  }
+  // Order buttons of one action, for administrators.
+  _controls(s, a, pos) {
+    if (!this._admin) return '';
+    const t = (k, v) => this._t(k, v);
+    const transport = s.edit?.order_transport?.[a.index];
+    const via = transport ? `<span class="pill" style="${srmPill(transport === 'mqtt' ? SRM_VIOLET : SRM_BLUE)}">${srmEsc(t(transport === 'mqtt' ? 'via_mqtt' : 'via_http'))}</span>` : '';
+    const forced = !!s.actions?.actions?.[a.index]?.forced;
+    const orders = a.active ? `<button class="btn" data-do="on" data-pos="${pos}">${srmIcon('power', 14)}${srmEsc(t('ctl_on'))}</button>
+      <button class="btn" data-do="off" data-pos="${pos}">${srmIcon('close', 14)}${srmEsc(t('ctl_off'))}</button>
+      ${forced ? `<button class="btn" data-do="auto" data-pos="${pos}">${srmIcon('sync', 14)}${srmEsc(t('ctl_auto'))}</button>` : ''}` : '';
+    return `<div class="ctl">${orders}${via}<span class="grow"></span>
+      <button class="btn" data-do="edit" data-pos="${pos}">${srmIcon('pencil-outline', 14)}${srmEsc(t('ctl_edit'))}</button></div>`;
   }
   _overviewTab(s) {
     const t = (k, v) => this._t(k, v);
@@ -518,13 +715,278 @@ class SolarRouterManagerPanel extends SrmBase {
       <div class="grid"><div class="box"><h3>${srmIcon('cog-outline', 18)}${srmEsc(t('board'))}</h3>${board}</div>${msgs}</div>`;
   }
   _actionsTab(s) {
-    const acts = s.config.actions || [];
-    const active = acts.filter((a) => a.active);
+    const t = (k, v) => this._t(k, v);
+    const acts = (s.config.actions || []).map((a, pos) => ({ a, pos }));
+    const active = acts.filter(({ a }) => a.active);
     // Inactive actions in one line; the triac action is left out when no triac is wired.
-    const idle = acts.filter((a) => !a.active && a.present !== false).map((a) => a.title);
-    const idleLine = idle.length ? `<div class="muted" style="margin-top:10px">${srmEsc(this._t('inactive_actions', { names: idle.join(', ') }))}</div>` : '';
-    return `<div class="box"><h3>${srmIcon('calendar-month', 18)}${srmEsc(this._t('schedule'))}<span class="aside">${srmLegend(this._hass)}</span></h3>
-      ${active.map((a) => srmAction(this._hass, s, a, true)).join('') || '<div class="muted">—</div>'}${idleLine}</div>`;
+    const idle = acts.filter(({ a }) => !a.active && a.present !== false);
+    let idleLine = '';
+    if (idle.length && this._admin) {
+      idleLine = `<div class="chips"><span class="muted">${srmEsc(t('inactive'))} :</span>${idle.map(({ a, pos }) => `<button class="btn" data-do="edit" data-pos="${pos}">${srmIcon('pencil-outline', 14)}${srmEsc(a.title)}</button>`).join('')}</div>`;
+    } else if (idle.length) {
+      idleLine = `<div class="muted" style="margin-top:10px">${srmEsc(t('inactive_actions', { names: idle.map(({ a }) => a.title).join(', ') }))}</div>`;
+    }
+    let tools = '';
+    if (this._admin) {
+      const minutes = this._minutes;
+      const anyActive = active.length > 0;
+      tools = `<div class="ctl" style="margin-bottom:10px">
+        ${anyActive ? `<span>${srmEsc(t('ctl_for'))}</span><select id="minutes" aria-label="${srmEsc(t('ctl_for'))}">${SRM_FORCE_MINUTES.map((m) => `<option value="${m}" ${m === minutes ? 'selected' : ''}>${m >= 60 ? `${m / 60} h` : `${m} ${t('min')}`}</option>`).join('')}</select>` : ''}
+        <span class="grow"></span>
+        ${s.edit?.can_undo ? `<button class="btn" data-do="undo">${srmIcon('undo', 14)}${srmEsc(t('undo'))}</button>` : ''}
+        ${(s.config.actions || []).length < 10 ? `<button class="btn" data-do="add">${srmIcon('plus', 14)}${srmEsc(t('add_action'))}</button>` : ''}</div>`;
+    }
+    return `<div class="box"><h3>${srmIcon('calendar-month', 18)}${srmEsc(t('schedule'))}<span class="aside">${srmLegend(this._hass)}</span></h3>${tools}
+      ${active.map(({ a, pos }) => srmAction(this._hass, s, a, true, this._controls(s, a, pos))).join('') || '<div class="muted">—</div>'}${idleLine}</div>`;
+  }
+}
+
+// ── Action editor and orders (administrators) ────────────────────────────────
+const SRM_MODES = { triac: ['inactive', 'phase', 'half', 'multi', 'burst'], relay: ['inactive', 'on_off', 'half', 'multi', 'burst', 'pwm'] };
+const SRM_TARIFFS = ['hp', 'hc', 'tempo_blue', 'tempo_white', 'tempo_red'];
+const SRM_FORCE_MINUTES = [30, 60, 120, 240, 480];
+
+const srmClone = (o) => JSON.parse(JSON.stringify(o));
+const srmToMin = (hhmm) => { const [h, m] = String(hhmm || '0:0').split(':').map(Number); return h * 60 + m; };
+const srmToHHMM = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(Math.round(min % 60)).padStart(2, '0')}`;
+function srmGet(obj, path) { return path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj); }
+function srmSet(obj, path, value) {
+  const keys = path.split('.');
+  let o = obj;
+  keys.slice(0, -1).forEach((k, i) => { if (o[k] == null || typeof o[k] !== 'object') o[k] = /^\d+$/.test(keys[i + 1]) ? [] : {}; o = o[k]; });
+  if (value === undefined) delete o[keys[keys.length - 1]]; else o[keys[keys.length - 1]] = value;
+}
+
+// The text of a refusal of the router or of the validation, with the action and the period it is about.
+function srmErrorText(hass, err, list) {
+  const t = (k, v) => srmT(hass, k, v);
+  let ctx = {};
+  try { ctx = JSON.parse(err?.message || '{}') || {}; } catch (_e) { ctx = { message: err?.message }; }
+  const code = err?.code || 'router_error';
+  const key = `err_${code}`;
+  const other = ctx.other != null && list?.[ctx.other] ? list[ctx.other].title : ctx.other;
+  let text = SRM_I18N.en[key] ? t(key, { ...ctx, other, field: ctx.field ? t(`f_${ctx.field}`) : '', message: ctx.message || err?.message || '' }) : `${code}: ${err?.message || ''}`;
+  if (ctx.period != null) text = `${t('period_n', { n: ctx.period + 1 })} : ${text}`;
+  if (ctx.action != null && list?.[ctx.action]) text = `« ${list[ctx.action].title} » — ${text}`;
+  return text;
+}
+
+function srmNewAction(snap, list) {
+  const used = list.filter((a) => a.output?.type === 'gpio').map((a) => a.output.gpio);
+  const pin = (snap.edit?.gpio_pins || []).find((p) => !used.includes(p));
+  return {
+    index: null, title: '', mode: 'on_off', kind: 'relay', active: true,
+    output: pin != null ? { type: 'gpio', gpio: pin, on_level: 1 } : { type: 'remote', host: '', port: 80, order_on: '', order_off: '' },
+    repeat_s: 240, delay_s: 0, force_opening: 100, pid: { kp: 10, ki: 10, kd: 10, enabled: false },
+    periods: [{ start: '00:00', end: '24:00', type: 'route', on_below_w: 0, off_above_w: 100 }],
+  };
+}
+
+// Editing works on the whole list of actions (the router takes them all at once); ``pos`` is the one shown.
+class SrmEditor {
+  constructor(panel, snap, pos, isNew) {
+    this.panel = panel;
+    this.hass = panel._hass;
+    this.snap = snap;
+    this.list = srmClone(snap.config.actions || []);
+    if (isNew) this.list.push(srmNewAction(snap, this.list));
+    this.pos = isNew ? this.list.length - 1 : pos;
+    this.isNew = isNew;
+    this.saving = false;
+    this.error = '';
+  }
+  get a() { return this.list[this.pos]; }
+  t(k, v) { return srmT(this.hass, k, v); }
+
+  render() {
+    const host = this.panel.shadowRoot.getElementById('overlay');
+    if (!host) return;
+    const a = this.a;
+    const t = (k, v) => this.t(k, v);
+    const cfg = this.snap.config;
+    const expert = !!cfg.router?.expert_mode;
+    const triac = this.pos === 0;
+    const kind = triac ? 'triac' : 'relay';
+    const sel = (path, opts, cur, re = true) => `<select data-f="${path}" ${re ? 'data-re' : ''}>${opts.map(([v, l]) => `<option value="${srmEsc(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${srmEsc(l)}</option>`).join('')}</select>`;
+    const num = (path, v, min, max, unit = '') => `<span class="inl"><input type="number" data-f="${path}" data-t="int" value="${v ?? ''}" ${min != null ? `min="${min}"` : ''} ${max != null ? `max="${max}"` : ''}>${unit ? `<span class="u">${unit}</span>` : ''}</span>`;
+    const txt = (path, v, ph = '') => `<input type="text" data-f="${path}" value="${srmEsc(v ?? '')}" placeholder="${srmEsc(ph)}">`;
+    const field = (label, body, hint = '') => `<label class="fld"><span class="lb">${srmEsc(label)}</span>${body}${hint ? `<span class="hint">${srmEsc(hint)}</span>` : ''}</label>`;
+
+    let o = `<div class="dlg" role="dialog" aria-modal="true"><div class="dlg-head"><h2>${srmEsc(this.isNew ? t('ed_new_action') : t('ed_edit_action', { name: a.title }))}</h2>
+      <button class="round plain" data-act="close" aria-label="${srmEsc(t('cancel'))}">${srmIcon('close', 18)}</button></div><div class="dlg-body">`;
+    o += `<div class="row2">${field(t('f_title'), txt('title', a.title))}${field(t('mode'), sel('mode', SRM_MODES[kind].map((m) => [m, t(`mode_${m}`)]), a.mode))}</div>`;
+
+    if (!triac) {
+      const out = a.output || {};
+      o += `<h4>${srmEsc(t('output'))}</h4><div class="row2">${field(t('ed_output_type'), sel('output.type', [['gpio', t('ed_output_gpio')], ['remote', t('ed_output_remote')]], out.type || 'gpio'))}`;
+      if (out.type === 'remote') {
+        o += `${field(t('ed_host'), txt('output.host', out.host, '192.168.1.70'))}</div><div class="row2">${field('Port', num('output.port', out.port ?? 80, 1, 65535))}</div>
+          <div class="row2">${field(t('f_repeat_s'), num('repeat_s', a.repeat_s, 0, null, 's'), t('ed_repeat_hint'))}${field(t('f_delay_s'), num('delay_s', a.delay_s, 0, null, 's'), t('ed_delay_hint'))}</div>
+          <div class="row2">${field(t('ed_order_on'), txt('output.order_on', out.order_on, '/relay/0?turn=on'))}${field(t('ed_order_off'), txt('output.order_off', out.order_off, '/relay/0?turn=off'))}</div>`;
+      } else {
+        const pins = [...new Set([...(this.snap.edit?.gpio_pins || []), ...(out.gpio != null ? [out.gpio] : [])])].sort((x, y) => x - y);
+        o += `${field('GPIO', `<select data-f="output.gpio" data-t="int">${pins.map((p) => `<option value="${p}" ${p === out.gpio ? 'selected' : ''}>GPIO ${p}</option>`).join('')}</select>`)}</div>
+          <div class="row2">${field(t('ed_level'), sel('output.on_level', [[1, t('ed_level_high')], [0, t('ed_level_low')]], out.on_level ?? 1, false).replace('data-f', 'data-t="int" data-f'))}${field(t('f_delay_s'), num('delay_s', a.delay_s, 0, null, 's'), t('ed_delay_hint'))}</div>`;
+      }
+    }
+    if (!['on_off', 'inactive'].includes(a.mode)) {
+      o += `<h4>${srmEsc(t('pid'))}</h4><div class="row4">${field('Kp', num('pid.kp', a.pid?.kp, 0, 100))}${field('Ki', num('pid.ki', a.pid?.ki, 0, 100))}${field('Kd', num('pid.kd', a.pid?.kd, 0, 100))}
+        ${field(t('f_force_opening'), num('force_opening', a.force_opening, 0, 100, '%'))}</div>
+        <label class="chk"><input type="checkbox" data-f="pid.enabled" data-t="bool" ${a.pid?.enabled ? 'checked' : ''}>${srmEsc(t('ed_pid_on'))}</label>`;
+    }
+
+    o += `<h4>${srmEsc(t('schedule'))}</h4><div id="preview">${srmTimeline(this.hass, { ...a, periods: this._spans() }, true)}</div><div class="plist">`;
+    const spans = this._spans();
+    const temps = cfg.temperatures || [];
+    const others = this.list.map((x, i) => ({ ...x, i })).filter((x) => x.i !== this.pos && x.index != null);
+    a.periods.forEach((p, i) => {
+      const last = i === a.periods.length - 1;
+      const c = p.conditions || {};
+      let params = '';
+      if (p.type === 'on') params = field(t('f_on_opening'), num(`periods.${i}.on_opening`, p.on_opening ?? 100, 0, 100, '%'));
+      if (p.type === 'route' && a.mode === 'on_off') params = field(t('f_on_below_w'), num(`periods.${i}.on_below_w`, p.on_below_w ?? 0, null, null, 'W')) + field(t('f_off_above_w'), num(`periods.${i}.off_above_w`, p.off_above_w ?? 100, null, null, 'W'));
+      else if (p.type === 'route') params = field(t('f_threshold_w'), num(`periods.${i}.threshold_w`, p.threshold_w ?? 0, null, null, 'W')) + field(t('f_max_opening'), num(`periods.${i}.max_opening`, p.max_opening ?? 100, 0, 100, '%'));
+      let cond = '';
+      if (expert && temps.length) {
+        cond += `<div class="crow"><span class="lb">${srmEsc(t('ed_cond_temp'))}</span>${sel(`periods.${i}.conditions.temperature.channel`, [['', '—'], ...temps.map((s) => [s.channel, s.name])], c.temperature?.channel ?? '').replace('data-f', 'data-t="intornull" data-f')}`;
+        if (c.temperature) cond += `<span class="inl">T ≥ <input type="number" step="0.1" data-f="periods.${i}.conditions.temperature.min" data-t="float" value="${c.temperature.min ?? ''}">°</span><span class="inl">T ≤ <input type="number" step="0.1" data-f="periods.${i}.conditions.temperature.max" data-t="float" value="${c.temperature.max ?? ''}">°</span>`;
+        cond += '</div>';
+      }
+      if (expert && others.length) {
+        cond += `<div class="crow"><span class="lb">${srmEsc(t('ed_cond_action'))}</span>${sel(`periods.${i}.conditions.action.action`, [['', '—'], ...others.map((x) => [x.index, x.title])], c.action?.action ?? '').replace('data-f', 'data-t="intornull" data-f')}`;
+        if (c.action) {
+          cond += `<span class="inl">${srmEsc(t('ed_opened_min'))} <input type="time" data-f="periods.${i}.conditions.action.hours_min" value="${c.action.hours_min || ''}"></span>
+            <span class="inl">${srmEsc(t('ed_opened_max'))} <input type="time" data-f="periods.${i}.conditions.action.hours_max" value="${c.action.hours_max || ''}"></span>
+            <span class="inl">${srmEsc(t('ed_off_below'))} <input type="number" min="0" max="100" data-f="periods.${i}.conditions.action.off_below" data-t="int" value="${c.action.off_below ?? ''}">%</span>
+            <span class="inl">${srmEsc(t('ed_on_above'))} <input type="number" min="0" max="100" data-f="periods.${i}.conditions.action.on_above" data-t="int" value="${c.action.on_above ?? ''}">%</span>`;
+        }
+        cond += '</div>';
+      }
+      const tariffs = c.tariffs || SRM_TARIFFS;
+      cond += `<div class="crow"><span class="lb">${srmEsc(t('tariff'))}</span>${SRM_TARIFFS.map((x) => `<label class="chk"><input type="checkbox" data-tariff="${x}" data-i="${i}" ${tariffs.includes(x) ? 'checked' : ''}>${srmEsc(t(`tariff_${x}`))}</label>`).join('')}</div>`;
+      const nCond = ['temperature', 'action', 'tariffs'].filter((k) => c[k]).length;
+      o += `<div class="prow"><div class="phead"><span class="dot" style="background:${SRM_PERIOD_COLOUR[p.type]}"></span>
+          <span class="ptime">${spans[i].start} – ${last ? '24:00' : `<input type="time" data-f="periods.${i}.end" data-re value="${p.end}">`}</span>
+          ${sel(`periods.${i}.type`, ['none', 'off', 'on', 'route'].map((x) => [x, t(`type_${x}`)]), p.type)}
+          ${a.periods.length > 1 ? `<button class="round plain sm" data-act="del-period" data-i="${i}" title="${srmEsc(t('ed_del_period'))}">${srmIcon('trash-can-outline', 16)}</button>` : ''}</div>
+        ${params ? `<div class="pparams">${params}</div>` : ''}
+        <details ${nCond ? 'open' : ''}><summary>${srmEsc(t('ed_conditions'))}${nCond ? ` (${nCond})` : ''}</summary>${cond}</details></div>`;
+    });
+    o += '</div>';
+    if (a.periods.length < 8) o += `<button class="btn" data-act="add-period">${srmIcon('plus', 16)}${srmEsc(t('ed_add_period'))}</button>`;
+    o += `</div><div class="dlg-foot">${this.error ? `<div class="err">${srmEsc(this.error)}</div>` : ''}
+      ${!triac && !this.isNew ? `<button class="btn danger" data-act="delete" ${this.saving ? 'disabled' : ''}>${srmIcon('trash-can-outline', 16)}${srmEsc(t('ed_delete'))}</button>` : ''}
+      <span class="grow"></span><button class="btn" data-act="close">${srmEsc(t('cancel'))}</button>
+      <button class="btn primary" data-act="save" ${this.saving ? 'disabled' : ''}>${srmIcon(this.saving ? 'timer-sand' : 'check', 16)}${srmEsc(t(this.saving ? 'ed_saving' : 'ed_save'))}</button></div></div>`;
+    host.innerHTML = `<div class="backdrop">${o}</div>`;
+    host.classList.add('open');
+    if (!this._bound) this._bind(host);
+  }
+
+  // Start and end of each period, the last one ending at 24:00.
+  _spans() {
+    const ps = this.a.periods;
+    return ps.map((p, i) => {
+      const start = i === 0 ? '00:00' : ps[i - 1].end;
+      const end = i === ps.length - 1 ? '24:00' : p.end;
+      return { ...p, start, end, start_h: srmToMin(start) / 60, end_h: srmToMin(end) / 60 };
+    });
+  }
+
+  _bind(host) {
+    this._bound = true;
+    host.addEventListener('change', (e) => this._onChange(e));
+    host.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]');
+      if (!b || b.disabled) return;
+      const act = b.dataset.act;
+      if (act === 'close') this.close();
+      if (act === 'save') this.save();
+      if (act === 'delete') this.remove();
+      if (act === 'add-period') this._addPeriod();
+      if (act === 'del-period') this._delPeriod(Number(b.dataset.i));
+    });
+    host.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.close(); });
+  }
+
+  _onChange(e) {
+    const el = e.target;
+    const a = this.a;
+    if (el.dataset.tariff) {
+      const i = Number(el.dataset.i);
+      const cur = new Set(srmGet(a, `periods.${i}.conditions.tariffs`) || SRM_TARIFFS);
+      if (el.checked) cur.add(el.dataset.tariff); else cur.delete(el.dataset.tariff);
+      srmSet(a, `periods.${i}.conditions.tariffs`, cur.size === SRM_TARIFFS.length ? undefined : SRM_TARIFFS.filter((x) => cur.has(x)));
+      return;
+    }
+    const path = el.dataset.f;
+    if (!path) return;
+    let v = el.type === 'checkbox' ? el.checked : el.value;
+    const kind = el.dataset.t;
+    if (kind === 'int') v = v === '' ? null : Number.isNaN(Number(v)) ? v : Number(v);
+    if (kind === 'float') v = v === '' ? null : Number(v);
+    if (kind === 'intornull') v = v === '' ? null : Number(v);
+    if (path === 'output.type') {
+      a.output = v === 'remote' ? { type: 'remote', host: '', port: 80, order_on: '', order_off: '' } : srmNewAction(this.snap, this.list.filter((x) => x !== a)).output;
+      if (a.output.type !== v) a.output = { type: 'gpio', gpio: null, on_level: 1 };
+      a.kind = v === 'remote' ? 'remote' : 'relay';
+    } else if (/conditions\.(temperature\.channel|action\.action)$/.test(path) && v == null) {
+      srmSet(a, path.replace(/\.(channel|action)$/, ''), undefined);
+    } else {
+      srmSet(a, path, v);
+    }
+    if (el.hasAttribute('data-re')) this.render();
+    else {
+      const prev = this.panel.shadowRoot.getElementById('preview');
+      if (prev) prev.innerHTML = srmTimeline(this.hass, { ...a, periods: this._spans() }, true);
+    }
+  }
+
+  // A new period takes the second half of the last one, as the router's page does.
+  _addPeriod() {
+    const ps = this.a.periods;
+    const lastStart = ps.length > 1 ? srmToMin(ps[ps.length - 2].end) : 0;
+    const mid = Math.floor((lastStart + 24 * 60) / 2 / 15) * 15;
+    if (mid <= lastStart) return;
+    ps[ps.length - 1].end = srmToHHMM(mid);
+    ps.push({ ...srmClone(ps[ps.length - 1]), end: '24:00', conditions: undefined });
+    this.render();
+  }
+
+  _delPeriod(i) {
+    this.a.periods.splice(i, 1);
+    this.render();
+  }
+
+  close() {
+    const host = this.panel.shadowRoot.getElementById('overlay');
+    if (host) { host.innerHTML = ''; host.classList.remove('open'); }
+    this.panel._editor = null;
+  }
+
+  async _send(list, confirmKey) {
+    if (!window.confirm(this.t(confirmKey))) return;
+    this.saving = true;
+    this.error = '';
+    this.render();
+    try {
+      const res = await this.hass.callWS({ type: 'solar_router_manager/save_actions', entry_id: this.snap.entry_id, actions: list });
+      this.close();
+      this.panel._toast(this.t(res?.transport === 'none' ? 'toast_nothing' : res?.transport === 'mqtt' ? 'toast_saved_mqtt' : 'toast_saved_http'));
+    } catch (err) {
+      this.saving = false;
+      this.error = srmErrorText(this.hass, err, list);
+      this.render();
+    }
+  }
+
+  save() {
+    this.a.periods = this._spans().map(({ start, start_h, end_h, ...p }) => p);
+    this._send(this.list, 'confirm_save');
+  }
+
+  remove() {
+    this._send(this.list.filter((_x, i) => i !== this.pos), 'confirm_delete');
   }
 }
 

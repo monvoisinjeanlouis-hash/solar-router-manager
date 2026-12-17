@@ -106,6 +106,114 @@
         "http": "HTTP (poll the router)",
         "mqtt": "MQTT (listen to the router's publications)"
       }
+    },
+    "force_state": {
+      "options": {
+        "on": "On",
+        "off": "Off",
+        "auto": "Automatic"
+      }
+    },
+    "action_mode": {
+      "options": {
+        "inactive": "Inactive",
+        "phase": "Phase cutting (triac)",
+        "on_off": "On/Off (relay)",
+        "half": "Half-sine",
+        "multi": "Multi-sine",
+        "burst": "Burst firing",
+        "pwm": "PWM (relay)"
+      }
+    }
+  },
+  "services": {
+    "force_action": {
+      "name": "Force an action",
+      "description": "Forces an action of the router on or off for a while, or puts it back to automatic. Sent over MQTT when the router listens to it, else over HTTP.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Router",
+          "description": "The solar router."
+        },
+        "action": {
+          "name": "Action",
+          "description": "Title of the action (as in the router) or its number (0 = triac)."
+        },
+        "state": {
+          "name": "State",
+          "description": "On, off, or back to automatic."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "How long the forcing lasts, in minutes."
+        }
+      }
+    },
+    "set_action_mode": {
+      "name": "Set an action's mode",
+      "description": "Changes the regulation mode of an action. The router saves it.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Router",
+          "description": "The solar router."
+        },
+        "action": {
+          "name": "Action",
+          "description": "Title of the action or its number."
+        },
+        "mode": {
+          "name": "Mode",
+          "description": "Phase cutting is for the triac only; On/Off and PWM for relays only."
+        }
+      }
+    },
+    "set_action_threshold": {
+      "name": "Set an action's thresholds",
+      "description": "Changes the thresholds of one period of an action. The router saves them.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Router",
+          "description": "The solar router."
+        },
+        "action": {
+          "name": "Action",
+          "description": "Title of the action or its number."
+        },
+        "period": {
+          "name": "Period",
+          "description": "Number of the period in the day, from 1."
+        },
+        "threshold_w": {
+          "name": "Threshold",
+          "description": "Power threshold of a routing period (W)."
+        },
+        "max_opening": {
+          "name": "Maximum opening",
+          "description": "Maximum opening of a routing period (%)."
+        },
+        "on_below_w": {
+          "name": "On below",
+          "description": "On/Off relay: on when the power is below (W)."
+        },
+        "off_above_w": {
+          "name": "Off above",
+          "description": "On/Off relay: off when the power is above (W)."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "router_unknown": {
+      "message": "This solar router is not loaded."
+    },
+    "action_unknown": {
+      "message": "No action '{action}' on this router."
+    },
+    "invalid": {
+      "message": "The router would not accept this change ({code})."
+    },
+    "router_error": {
+      "message": "The router did not take the order: {error}"
     }
   }
 }
