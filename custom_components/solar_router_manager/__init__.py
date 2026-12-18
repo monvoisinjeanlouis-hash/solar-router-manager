@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PORT, CONF_SCAN_INTERVAL, Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -69,8 +70,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: SolarRouterConfigEntry) 
     await coordinator.rules.async_start()
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     await _async_update_panel(hass)
-    # An open panel follows the entry across reloads (e.g. after the actions changed).
-    async_dispatcher_send(hass, SIGNAL_READY.format(entry.entry_id))
+    # An open panel follows the entry across reloads (new rule, actions changed): tell it once the
+    # entry is LOADED, since the websocket only looks for loaded entries (it is still being set up here).
+    told = False
+
+    @callback
+    def _tell_panel() -> None:
+        nonlocal told
+        if not told and entry.state is ConfigEntryState.LOADED:
+            told = True
+            async_dispatcher_send(hass, SIGNAL_READY.format(entry.entry_id))
+
+    entry.async_on_unload(entry.async_on_state_change(_tell_panel))
     return True
 
 

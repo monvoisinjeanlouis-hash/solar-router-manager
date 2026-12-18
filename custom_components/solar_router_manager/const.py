@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Final
 
 DOMAIN: Final = "solar_router_manager"
-VERSION: Final = "0.3.4"
+VERSION: Final = "0.3.5"
 
 CONF_ROUTER_TYPE: Final = "router_type"
 CONF_SHOW_PANEL: Final = "show_panel"

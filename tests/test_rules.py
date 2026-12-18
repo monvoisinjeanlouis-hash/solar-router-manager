@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import pytest
@@ -195,21 +196,23 @@ async def test_rules_from_the_panel(hass: HomeAssistant, aioclient_mock, hass_ws
     answer = await _ws(client, {"type": f"{DOMAIN}/save_rule", "rule": {**rule, "conditions": [{"condition": "x"}]}})
     assert answer["error"]["code"] == "invalid_conditions"
 
+    # The panel, open while the rules change (its subscription follows the entry's reloads).
+    viewer = await hass_ws_client(hass)
+    await viewer.send_json({"id": 1, "type": f"{DOMAIN}/subscribe"})
+    assert (await _snapshot(viewer))["rules"] == []
+
     answer = await _ws(client, {"type": f"{DOMAIN}/save_rule", "rule": rule})
     assert answer["success"]
     rule_id = answer["result"]["rule_id"]
     await hass.async_block_till_done()
+    assert [r["id"] for r in (await _snapshot(viewer))["rules"]] == [rule_id]
     sub = entry.subentries[rule_id]
     assert sub.title == "Batterie pleine" and "off_above_w" not in sub.data and "name" not in sub.data
 
     # The snapshot carries the rule, with what the editor needs.
     await _soc(hass, 97)
     assert _heater(router) == (5, -100, 50)
-    client.id += 1
-    await client.send_json({"id": client.id, "type": f"{DOMAIN}/subscribe"})
-    while (msg := await client.receive_json())["type"] != "event":
-        assert msg.get("success", True), msg
-    [shown] = msg["event"]["rules"]
+    [shown] = (await _snapshot(viewer))["rules"]
     assert shown["id"] == rule_id and shown["active"] and shown["data"]["max_opening"] == 50
 
     answer = await _ws(client, {"type": f"{DOMAIN}/save_rule", "rule_id": rule_id,
@@ -223,9 +226,24 @@ async def test_rules_from_the_panel(hass: HomeAssistant, aioclient_mock, hass_ws
     assert answer["success"]
     await hass.async_block_till_done()
     assert entry.subentries == {}
+    assert (await _snapshot(viewer))["rules"] == []
     assert _heater(router) == (1, 0, 100)
     answer = await _ws(client, {"type": f"{DOMAIN}/delete_rule", "rule_id": rule_id})
     assert answer["error"]["code"] == "rule_unknown"
+
+
+async def _snapshot(client) -> dict:
+    """The latest snapshot the panel received (it may receive several in a row)."""
+    event = None
+    while True:
+        try:
+            msg = await asyncio.wait_for(client.receive_json(), 0.5 if event is None else 0.2)
+        except TimeoutError:
+            assert event is not None, "no snapshot received"
+            return event
+        assert msg.get("success", True), msg
+        if msg["type"] == "event":
+            event = msg["event"]
 
 
 async def test_rules_need_admin(hass: HomeAssistant, aioclient_mock, hass_ws_client,
