@@ -1,7 +1,7 @@
 // Solar Router Manager — sidebar panel and Lovelace card for F1ATB solar routers.
 // One vanilla script, no dependency: it only renders the snapshot pushed by the integration
 // (websocket `solar_router_manager/subscribe`).
-const SRM_VERSION = '0.3.5';
+const SRM_VERSION = '0.3.6';
 
 // Material Design Icons paths (Apache-2.0), inlined so the file has no dependency.
 const SRM_ICONS = {
@@ -371,6 +371,15 @@ function srmSky(dark) {
   return dark ? { sky: '#1C2740', ground: '#2E3A55', grass: '#3A5A3A' } : { sky: '#DCEBF7', ground: '#5DA03C', grass: '#7CC04F' };
 }
 
+// Night in the header illustration follows the sun (sun.sun), not the theme; without sun.sun, the local hour.
+function srmIsNight(hass) {
+  const sun = hass?.states?.['sun.sun']?.state;
+  if (sun === 'below_horizon') return true;
+  if (sun === 'above_horizon') return false;
+  const h = new Date().getHours();
+  return h < 7 || h >= 21;
+}
+
 // Header illustration: sun (or moon), a house with panels and the routed water heater, glowing when routing.
 // ``shift`` moves the scene left, clear of the header's buttons.
 function srmScene(dark, routing, shift = 0) {
@@ -564,8 +573,8 @@ class SrmBase extends HTMLElement {
     const first = !this._hass;
     this._hass = hass;
     this._editor?.updateHass?.(hass);
-    const dark = !!hass?.themes?.darkMode;
-    if (dark !== this._dark) { this._dark = dark; if (!first) this._render(); }
+    const night = srmIsNight(hass);
+    if (night !== this._night) { this._night = night; if (!first) this._render(); }
     if (first || (!this._unsub && this.isConnected)) this._subscribe();
   }
   get hass() { return this._hass; }
@@ -591,14 +600,14 @@ class SrmBase extends HTMLElement {
   _t(k, v) { return srmT(this._hass, k, v); }
   _header(extra = '') {
     const s = this._snap;
-    const sky = srmSky(this._dark);
+    const sky = srmSky(this._night);
     const routing = !!Object.values(s?.actions?.actions || {}).some((a) => a.opening > 0);
     const n = (s?.config?.actions || []).filter((a) => a.active).length;
     const sub = s ? [s.config?.router?.version ? `F1ATB ${s.config.router.version}` : 'F1ATB', s.config?.measure?.source_label, this._t('actions_n', { n })].filter(Boolean).join(' · ') : this._t('loading');
     const modePill = s?.mode ? `<span class="pill" style="${srmSolid(s.mode === 'mqtt' ? SRM_VIOLET : SRM_BLUE)};color:${srmInk(s.mode === 'mqtt' ? SRM_VIOLET : SRM_BLUE)}">${s.mode.toUpperCase()}</span>` : '';
     const status = s && !s.available ? `<span class="pill" style="${srmSolid(SRM_RED)};color:${srmInk(SRM_RED)}">${srmEsc(this._t('unavailable'))}</span>` : '';
-    return `<header class="banner" style="--txt:${this._dark ? '#F1F1F1' : '#1F2A37'};--sub:${this._dark ? '#C9CFD8' : '#4A5563'};--sky:${sky.sky};--ground:${sky.ground};--btn:${this._dark ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.65)'}">
-      ${srmScene(this._dark, routing, this._sceneShift || 0)}
+    return `<header class="banner" style="--txt:${this._night ? '#F1F1F1' : '#1F2A37'};--sub:${this._night ? '#C9CFD8' : '#4A5563'};--sky:${sky.sky};--ground:${sky.ground};--btn:${this._night ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.65)'}">
+      ${srmScene(this._night, routing, this._sceneShift || 0)}
       <div class="bar">${extra}<span class="badge" style="${srmSolid(SRM_AMBER)};color:${SRM_AMBER}">${srmIcon('solar-power-variant', 24)}</span>
       <div class="titles"><div class="title">${srmEsc(s?.config?.router?.name || s?.title || this._t('router'))} ${modePill} ${status}</div><div class="sub">${srmEsc(sub)}</div></div>
       ${this._headerButtons ? this._headerButtons() : ''}</div></header>`;
