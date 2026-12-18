@@ -93,9 +93,16 @@ async def async_unload_entry(hass: HomeAssistant, entry: SolarRouterConfigEntry)
     ok = True
     if entry.runtime_data.sensors_loaded:
         ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    if ok:
+    # A reload (new rule, new list of actions, options) keeps the panel: removing it, even for a
+    # moment, sends whoever has it open back to their dashboard. It goes when the entry is disabled
+    # or removed (async_remove_entry).
+    if ok and entry.disabled_by:
         await _async_update_panel(hass, leaving=entry.entry_id)
     return ok
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: SolarRouterConfigEntry) -> None:
+    await _async_update_panel(hass, leaving=entry.entry_id)
 
 
 async def _async_reload(hass: HomeAssistant, entry: SolarRouterConfigEntry) -> None:

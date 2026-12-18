@@ -1,7 +1,7 @@
 // Solar Router Manager — sidebar panel and Lovelace card for F1ATB solar routers.
 // One vanilla script, no dependency: it only renders the snapshot pushed by the integration
 // (websocket `solar_router_manager/subscribe`).
-const SRM_VERSION = '0.3.3';
+const SRM_VERSION = '0.3.4';
 
 // Material Design Icons paths (Apache-2.0), inlined so the file has no dependency.
 const SRM_ICONS = {

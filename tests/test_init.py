@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from homeassistant import config_entries
+from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -77,7 +78,23 @@ async def test_setup_sensors_and_panel(hass: HomeAssistant, aioclient_mock: Aioh
     assert by_name["Routeur Maison Garage"].state == "unknown"
     assert PANEL_URL_PATH in hass.data["frontend_panels"]
 
-    assert await hass.config_entries.async_unload(entry.entry_id)
+    # A reload (e.g. after a new rule) keeps the panel, so that whoever has it open stays on it.
+    removed: list[str] = []
+    hass.bus.async_listen("panels_updated", lambda _e: removed.append(
+        "gone" if PANEL_URL_PATH not in hass.data["frontend_panels"] else "here"))
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert PANEL_URL_PATH in hass.data["frontend_panels"]
+    assert "gone" not in removed
+
+    # Disabled: gone; enabled again: back; removed: gone.
+    await hass.config_entries.async_set_disabled_by(entry.entry_id, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+    assert PANEL_URL_PATH not in hass.data["frontend_panels"]
+    await hass.config_entries.async_set_disabled_by(entry.entry_id, None)
+    await hass.async_block_till_done()
+    assert PANEL_URL_PATH in hass.data["frontend_panels"]
+    assert await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert PANEL_URL_PATH not in hass.data["frontend_panels"]
 
