@@ -1,7 +1,7 @@
 // Solar Router Manager — sidebar panel and Lovelace card for F1ATB solar routers.
 // One vanilla script, no dependency: it only renders the snapshot pushed by the integration
 // (websocket `solar_router_manager/subscribe`).
-const SRM_VERSION = '0.3.2';
+const SRM_VERSION = '0.3.3';
 
 // Material Design Icons paths (Apache-2.0), inlined so the file has no dependency.
 const SRM_ICONS = {
@@ -1252,7 +1252,14 @@ class SrmRuleEditor {
       el.selector = { condition: {} };
       this.selectors.push(el);
       el.value = this.data[key] || [];
-      el.addEventListener('value-changed', (e) => { e.stopPropagation(); this.data[key] = e.detail.value || []; });
+      // A controlled element: it shows what it is given, so give it back what it asks for.
+      el.addEventListener('value-changed', (e) => {
+        e.stopPropagation();
+        const value = e.detail?.value;
+        if (value != null && !Array.isArray(value)) return;  // an inner field's event, not the list
+        this.data[key] = value || [];
+        el.value = this.data[key];
+      });
       box.appendChild(el);
       return;
     }
