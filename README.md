@@ -10,8 +10,8 @@ Intégration Home Assistant pour les routeurs solaires **F1ATB** (RMS sur ESP32,
 
 ## Installation
 
-### HACS (dépôt personnalisé)
-1. HACS → menu ⋮ → *Dépôts personnalisés* → `https://github.com/monvoisinjeanlouis-hash/solar-router-manager`, catégorie *Intégration*.
+### Marketplace (dépôt personnalisé)
+1. Marketplace → menu ⋮ → *Dépôts personnalisés* → `https://github.com/monvoisinjeanlouis-hash/solar-router-manager`, catégorie *Intégration*.
 2. Installez **Solar Router Manager**, puis redémarrez Home Assistant.
 
 ### Manuelle
@@ -26,7 +26,17 @@ Copiez `custom_components/solar_router_manager` dans le dossier `config/custom_c
 Dans les deux modes, la configuration du routeur est lue en HTTP au démarrage, toutes les 30 min et via le bouton ⟳ du panneau.
 
 Les options permettent de changer de mode, de régler l'intervalle HTTP, de créer ou non les capteurs et d'afficher ou masquer le panneau latéral.
-En MQTT, la création des capteurs est désactivée par défaut, car l'auto-découverte du routeur crée déjà les siens : le panneau et la carte fonctionnent sans eux.
+En MQTT, la création des capteurs est désactivée par défaut, car l'auto-découverte du routeur crée déjà les siens : le panneau et la carte fonctionnent sans eux. Le signal Wi-Fi n'étant pas publié en MQTT, ce capteur n'existe qu'en mode HTTP.
+
+#### Pourquoi l'adresse IP est demandée en mode MQTT
+
+Le JSON publié en MQTT ne contient que les mesures et l'état des actions. Le reste n'est disponible que sur le serveur web du routeur. L'adresse sert donc à :
+
+- **identifier le routeur** à l'ajout : version du firmware (17.x minimum), adresse MAC (identifiant unique de l'appareil), MQTT activé ou non ;
+- **trouver les topics** à écouter : le nom d'appareil et le préfixe sont lus dans la configuration (`/ParaFixe`) ;
+- **lire la configuration** : titres, modes, périodes et seuils des actions, source de mesure. Sans elle, le JSON MQTT ne peut être interprété, et le panneau, la carte et les règles ne peuvent pas fonctionner ;
+- **écrire sur le routeur** quand MQTT ne suffit pas : modifier, ajouter ou supprimer une action, annuler une modification, ou envoyer un ordre si le routeur n'est pas abonné à MQTT (voir [Transport des ordres](#ordres-et-modification-des-actions)) ;
+- proposer le **lien vers l'interface web** du routeur sur la fiche de l'appareil.
 
 ## La carte
 
@@ -53,7 +63,18 @@ Le serveur web de l'ESP32 traite les requêtes une par une, et l'intégration ne
 | Carte : Wi-Fi, mémoire, derniers messages          | `/ajax_dataESP32` toutes les 5 min      | non publiés (seule la durée de fonctionnement l'est) |
 | Configuration complète (`parametres.json`)         | `/ParaFixe` toutes les 30 min, ou bouton ⟳ | idem                           |
 
-Avec l'intervalle par défaut, le mode HTTP envoie environ 12 requêtes par minute. À titre de comparaison, la page d'accueil du routeur ouverte dans un navigateur en envoie environ 47. En mode MQTT, il n'y a qu'une requête toutes les 30 minutes.
+Avec l'intervalle par défaut, le mode HTTP envoie environ 12 requêtes par minute. À titre de comparaison, la page d'accueil du routeur ouverte dans un navigateur en envoie environ 47. En mode MQTT, il n'y a qu'une requête toutes les 30 minutes (`/ParaFixe`). L'intervalle d'interrogation des options n'y est pas utilisé.
+
+S'y ajoutent, dans les deux modes, quelques requêtes déclenchées par une action :
+
+| Événement | Requêtes |
+|---|---|
+| Bouton ⟳ du panneau | `/ParaFixe` |
+| Ordre envoyé par MQTT (mode, seuils, début ou fin d'une règle) | `/ParaFixe` environ 5 s après, pour relire ce que le routeur a enregistré |
+| Forçage en HTTP | `/ForceAction` |
+| Écriture des actions en HTTP | `/ParaFixe`, `/ParaNew`, `/ParaFixe` pour vérifier, puis une relecture |
+
+Les règles vérifient leurs conditions toutes les minutes, mais dans Home Assistant : le routeur n'est contacté qu'au début ou à la fin d'une règle.
 
 ## Ordres et modification des actions
 
@@ -81,7 +102,13 @@ Une règle remplace une automatisation du type « si la batterie dépasse 94 %, 
 - **Mode pendant la règle** et/ou **période** (numérotée à partir de 1) avec son **seuil**, son **ouverture maximale** ou, pour un relais On/Off, son seuil **Off au-dessus de** ;
 - **Remettre les réglages à la fin de la règle** (coché par défaut) : à la fin, l'action retrouve son mode et ses seuils d'avant. Si la case est décochée, le changement est conservé.
 
-Les règles passent par le même transport que les ordres (MQTT si le routeur est abonné, sinon une écriture HTTP). Le routeur n'est écrit qu'au début et à la fin d'une règle : un réglage modifié à la main pendant la règle est conservé jusqu'à sa fin. Les conditions sont vérifiées à chaque changement d'état des entités citées, et toutes les minutes pour les conditions d'heure. Si plusieurs règles visent la même action, elles s'appliquent dans l'ordre où elles ont commencé, et les réglages d'origine ne sont remis qu'à la fin de la dernière. L'état des règles en cours est conservé après un redémarrage de Home Assistant. Une écriture refusée par le routeur est retentée à la vérification suivante. L'onglet **Règles** montre l'état de chacune (en cours, en attente, invalide), et l'onglet **Actions** affiche « règle … en cours » sur les actions concernées. Dans le panneau, les conditions se saisissent avec l'éditeur de conditions de Home Assistant. S'il ne peut pas être chargé, une saisie simplifiée prend le relais : une entité au-dessus de, en dessous de ou égale à une valeur, ou du JSON pour des conditions plus complexes. Le bouton « Annuler la dernière modification » ne tient pas compte des règles.
+Les règles passent par le même transport que les ordres (MQTT si le routeur est abonné, sinon une écriture HTTP). Le routeur n'est écrit qu'au début et à la fin d'une règle : un réglage modifié à la main pendant la règle est conservé jusqu'à sa fin. Les conditions sont vérifiées à chaque changement d'état des entités citées, et toutes les minutes pour les conditions d'heure. Si plusieurs règles visent la même action, elles s'appliquent dans l'ordre où elles ont commencé, et les réglages d'origine ne sont remis qu'à la fin de la dernière. L'état des règles en cours est conservé après un redémarrage de Home Assistant. Une écriture refusée par le routeur est retentée à la vérification suivante. L'onglet **Actions** affiche « règle … en cours » sur les actions concernées. Dans le panneau, les conditions se saisissent avec l'éditeur de conditions de Home Assistant. S'il ne peut pas être chargé, une saisie simplifiée prend le relais : une entité au-dessus de, en dessous de ou égale à une valeur, ou du JSON pour des conditions plus complexes. Le bouton « Annuler la dernière modification » ne tient pas compte des règles.
+
+L'onglet **Règles** affiche l'état de chaque règle :
+
+- **en attente** (bleu) : la règle est valide, mais ses conditions de début ne sont pas remplies. Elle n'a rien changé sur le routeur ;
+- **en cours** (ambre) : la règle a commencé et son changement est appliqué à l'action. Elle redevient « en attente » à sa fin ;
+- **invalide** (rouge) : la règle ne peut pas être utilisée, par exemple parce qu'une condition est mal formée ou que le changement serait refusé par le routeur (mode ou période inexistants, valeur hors limites). Le motif s'affiche en rouge sous la règle et dans le journal de Home Assistant.
 
 Exemple, équivalent à l'automatisation ci-dessus : action *Chauffe-eau*, condition « état numérique de `sensor.ab2000_09650_soc_level` au-dessus de 94 », mode *Demi-sinus*, période 1, seuil 0 W, ouverture maximale 50 %.
 
